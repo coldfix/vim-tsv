@@ -1,17 +1,17 @@
-if exists("b:loaded_tsv")
+if exists("b:tsv_loaded")
    finish
 endif
-let b:loaded_tsv = 1
+let b:tsv_loaded = 1
 
 setlocal nowrap
 setlocal list
 setlocal listchars=tab:·\ \|
 
-if !exists('b:Delim')
-    let b:Delim = "\t"
+if !exists('b:tsv_delim')
+    let b:tsv_delim = "\t"
 endif
-if !exists('b:HeaderLines')
-    let b:HeaderLines = 1
+if !exists('b:tsv_header_lines')
+    let b:tsv_header_lines = 1
 endif
 
 augroup tsv
@@ -23,4 +23,4 @@ augroup tsv
     autocmd TextChangedI <buffer> call tsv#SetTabs()
 augroup END
 
-call tsv#Header(b:HeaderLines)
+call tsv#Header(b:tsv_header_lines)

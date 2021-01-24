@@ -1,12 +1,12 @@
 " Set defaults
-if !exists('g:tabMin')
-    let g:tabMin   = 4
+if !exists('g:tsv_tabstop_min')
+    let g:tsv_tabstop_min   = 4
 endif
-if !exists('g:tabPad')
-    let g:tabPad   = 3
+if !exists('g:tsv_tabstop_pad')
+    let g:tsv_tabstop_pad   = 3
 endif
-if !exists('g:tabAlign')
-    let g:tabAlign = 2
+if !exists('g:tsv_tabstop_align')
+    let g:tsv_tabstop_align = 2
 endif
 if !exists('g:tsv_use_python')
     if has('python3')
@@ -35,11 +35,11 @@ if !g:tsv_use_python
         let l:counts = []
         let l:lines = getline(1, line('$'))
         for l:line in l:lines
-            let l:items = split(l:line, b:Delim, 1)
+            let l:items = split(l:line, b:tsv_delim, 1)
             for l:i in range(len(l:items))
-                let l:len = strdisplaywidth(l:items[l:i]) + g:tabPad
-                let l:len = float2nr(ceil(1.0 * l:len / g:tabAlign)) * g:tabAlign
-                let l:len = max([l:len, g:tabMin])
+                let l:len = strdisplaywidth(l:items[l:i]) + g:tsv_tabstop_pad
+                let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
+                let l:len = max([l:len, g:tsv_tabstop_min])
                 if l:i >= len(l:counts)
                     call add(l:counts, l:len)
                 else
@@ -62,16 +62,16 @@ def get_var(name, default):
         return vim.vars.get(name, default)
 
 def SetTabs():
-    tabMin = get_var('tabMin', 4)
-    tabPad = get_var('tabPad', 3)
-    tabAlign = get_var('tabAlign', 2)
+    tsv_tabstop_min = get_var('tsv_tabstop_min', 4)
+    tsv_tabstop_pad = get_var('tsv_tabstop_pad', 3)
+    tsv_tabstop_align = get_var('tsv_tabstop_align', 2)
 
     fobj = io.StringIO("\n".join((vim.current.buffer)))
     df = pd.read_table(fobj, dtype=str, keep_default_na=False, header=None)
     widths = pd.Series([col.apply(vim.strwidth).max() for _, col in df.items()])
-    widths = widths + tabPad
-    widths = widths + (widths % -tabAlign)
-    widths = widths.clip(lower=tabMin)
+    widths = widths + tsv_tabstop_pad
+    widths = widths + (widths % -tsv_tabstop_align)
+    widths = widths.clip(lower=tsv_tabstop_min)
 
     vim.current.buffer.options['vartabstop'] = \
         ','.join(map(str, widths)).encode('utf-8')
@@ -91,4 +91,3 @@ func! tsv#Header(num=1)
     setl scrollopt=hor scrollbind cursorbind nowrap
     call feedkeys("")
 endfunc
-
