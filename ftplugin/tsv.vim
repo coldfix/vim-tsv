@@ -10,6 +10,9 @@ setlocal listchars=tab:·\ \|
 if !exists('b:Delim')
     let b:Delim = "\t"
 endif
+if !exists('b:HeaderLines')
+    let b:HeaderLines = 1
+endif
 
 augroup tsv
     autocmd! * <buffer>
@@ -20,4 +23,4 @@ augroup tsv
     autocmd TextChangedI <buffer> call tsv#SetTabs()
 augroup END
 
-call tsv#Header(1)
+call tsv#Header(b:HeaderLines)
