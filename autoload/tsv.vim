@@ -10,19 +10,17 @@ if !exists('g:tabAlign')
 endif
 
 " TODO:
-" - [x] execute on each edit
-" - [x] execute on startup
-" - [x] display tab character (set list) right before next column
-"       -> "listchars=tab:xyz"
-" - [x] proper split
-" - [x] strlen -> strdisplaywidth
 " - [ ] delete column(s): d[n]c
 " - [ ] cycle column <Tab>/<S-Tab>
 " - [ ] cycle rows <Enter>/<S-Enter>
 " - [ ] show header -> csv.vim
+" - [ ] auto-close header (BufWinLeave?)
 " - [ ] add variables to selectively enable autocommands
 " - [ ] how to handle CSV? -> BufReadCmd,FileReadCmd,BufWriteCmd,FileWriteCmd
 " - [ ] auto determine initial Delim
+" - [ ] compute tabstops only on viewed range (line('w0'), line('w$'))
+" - [ ] check for python/pandas existence
+" - [ ] vertical index
 
 let g:slow_tsv = 0
 if g:slow_tsv
@@ -48,7 +46,6 @@ if g:slow_tsv
 else
 py3 << EOF
 import vim
-import numpy as np
 import pandas as pd
 import io
 
