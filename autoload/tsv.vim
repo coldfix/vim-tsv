@@ -8,6 +8,13 @@ endif
 if !exists('g:tabAlign')
     let g:tabAlign = 2
 endif
+if !exists('g:tsv_use_python')
+    if has('python3')
+        let g:tsv_use_python = 1
+    else
+        let g:tsv_use_python = 0
+    endif
+endif
 
 " TODO:
 " - [ ] delete column(s): d[n]c
@@ -22,8 +29,7 @@ endif
 " - [ ] check for python/pandas existence
 " - [ ] vertical index
 
-let g:slow_tsv = 0
-if g:slow_tsv
+if !g:tsv_use_python
     func! tsv#SetTabs()
         " echom "SetTabs()"
         let l:counts = []
