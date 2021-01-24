@@ -23,4 +23,4 @@ augroup tsv
     autocmd TextChangedI <buffer> call tsv#SetTabs()
 augroup END
 
-call tsv#Header(b:tsv_header_lines)
+noautocmd call tsv#Header(b:tsv_header_lines)

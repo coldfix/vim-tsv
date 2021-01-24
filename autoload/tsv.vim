@@ -15,6 +15,14 @@ if !exists('g:tsv_use_python')
         let g:tsv_use_python = 0
     endif
 endif
+if !exists('g:tsv_extra_lines')
+    " Number of lines before/after the currently displayed range to include
+    " into tabstop calculations. Meaning
+    "   -1:     use whole file
+    "   0:      use just the lines displayed in the current window
+    "   N > 0:  use N lines above/below current window
+    let g:tsv_preview_lines = 0
+endif
 
 " TODO:
 " - [ ] delete column(s): d[n]c
@@ -55,6 +63,9 @@ import vim
 import pandas as pd
 import io
 
+v_line = vim.Function('line')
+
+
 def get_var(name, default):
     try:
         return vim.current.buffer.vars[name]
@@ -62,16 +73,25 @@ def get_var(name, default):
         return vim.vars.get(name, default)
 
 def SetTabs():
-    tsv_tabstop_min = get_var('tsv_tabstop_min', 4)
-    tsv_tabstop_pad = get_var('tsv_tabstop_pad', 3)
-    tsv_tabstop_align = get_var('tsv_tabstop_align', 2)
+    extra_lines = get_var('tsv_extra_lines', 0)
+    tabstop_min = get_var('tsv_tabstop_min', 4)
+    tabstop_pad = get_var('tsv_tabstop_pad', 3)
+    tabstop_align = get_var('tsv_tabstop_align', 2)
 
-    fobj = io.StringIO("\n".join((vim.current.buffer)))
+    line_first = 0
+    line_last = -1
+    if extra_lines >= 0:
+        line_first = v_line('w0') - extra_lines - 1
+        line_last = v_line('w$') + extra_lines
+
+    fobj = io.StringIO("\n".join(
+        vim.current.buffer[max(0, line_first):line_last]))
+
     df = pd.read_table(fobj, dtype=str, keep_default_na=False, header=None)
     widths = pd.Series([col.apply(vim.strwidth).max() for _, col in df.items()])
-    widths = widths + tsv_tabstop_pad
-    widths = widths + (widths % -tsv_tabstop_align)
-    widths = widths.clip(lower=tsv_tabstop_min)
+    widths = widths + tabstop_pad
+    widths = widths + (widths % -tabstop_align)
+    widths = widths.clip(lower=tabstop_min)
 
     vim.current.buffer.options['vartabstop'] = \
         ','.join(map(str, widths)).encode('utf-8')
@@ -83,11 +103,10 @@ EOF
 endif
 
 func! tsv#Header(num=1)
-    noautocmd exe "above " . a:num . " split"
-    setl scrollopt=hor scrollbind cursorbind nowrap
-    " noautocmd 1
-    let &l:stl="%#Normal#" . repeat("_", winwidth(0))
-    noautocmd wincmd p
-    setl scrollopt=hor scrollbind cursorbind nowrap
+    noautocmd setl scrollopt=hor scrollbind cursorbind nowrap
+    noautocmd above split
+    noautocmd exe "resize " . a:num
+    noautocmd let &l:stl="%#Normal#" . repeat("_", winwidth(0))
+    noautocmd setl scrollopt=hor scrollbind cursorbind nowrap winfixheight
     call feedkeys("")
 endfunc
