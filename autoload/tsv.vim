@@ -1,3 +1,13 @@
+" Set defaults
+if !exists('g:tabMin')
+    let g:tabMin   = 4
+endif
+if !exists('g:tabPad')
+    let g:tabPad   = 3
+endif
+if !exists('g:tabAlign')
+    let g:tabAlign = 2
+endif
 
 " TODO:
 " - [x] execute on each edit

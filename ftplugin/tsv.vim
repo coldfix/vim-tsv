@@ -1,11 +1,15 @@
+if exists("b:loaded_tsv")
+   finish
+endif
+let b:loaded_tsv = 1
+
 setlocal nowrap
 setlocal list
 setlocal listchars=tab:·\ \|
 
-let g:tabMin   = 4
-let g:tabPad   = 3
-let g:tabAlign = 2
-let b:Delim    = "\t"
+if !exists('b:Delim')
+    let b:Delim = "\t"
+endif
 
 augroup tsv
     autocmd! * <buffer>
