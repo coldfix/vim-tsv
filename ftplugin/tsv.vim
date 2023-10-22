@@ -7,13 +7,6 @@ setlocal nowrap
 setlocal list
 setlocal listchars=tab:·\ \|
 
-if !exists('b:tsv_delim')
-    let b:tsv_delim = "\t"
-endif
-if !exists('b:tsv_header_lines')
-    let b:tsv_header_lines = 1
-endif
-
 augroup tsv
     autocmd! * <buffer>
     autocmd FileType tsv call tsv#SetTabs()

@@ -1,20 +1,17 @@
 " Set defaults
-if !exists('g:tsv_tabstop_min')
-    let g:tsv_tabstop_min   = 4
-endif
-if !exists('g:tsv_tabstop_pad')
-    let g:tsv_tabstop_pad   = 3
-endif
-if !exists('g:tsv_tabstop_align')
-    let g:tsv_tabstop_align = 2
-endif
-if !exists('g:tsv_use_python')
-    if has('python3')
-        let g:tsv_use_python = 1
-    else
-        let g:tsv_use_python = 0
+
+function s:set_var(name, value)
+    if !exists(name)
+        execute "let " . name . " = a:value"
     endif
-endif
+end
+
+call s:set_var('g:tsv_delim', '\t')
+call s:set_var('g:tsv_header_lines', 1)
+call s:set_var('g:tsv_tabstop_min', 4)
+call s:set_var('g:tsv_tabstop_pad', 3)
+call s:set_var('g:tsv_tabstop_align', 2)
+call s:set_var('g:tsv_use_python', has('python3'))
 
 " TODO:
 " - [ ] delete column(s): d[n]c
@@ -29,9 +26,18 @@ endif
 " - [ ] check for python/pandas existence
 " - [ ] vertical index
 
+function! tsv#get_var(name, default)
+    if exists('b:' . a:name)
+        execute "return b:" . a:name
+    elseif exists('g:' . a:name)
+        execute "return g:" . a:name
+    else
+        return a:default
+    endif
+endfunction
+
 if !g:tsv_use_python
     func! tsv#SetTabs()
-        " echom "SetTabs()"
         let l:counts = []
         let l:lines = getline(1, line('$'))
         for l:line in l:lines
@@ -42,8 +48,8 @@ if !g:tsv_use_python
                 let l:len = max([l:len, g:tsv_tabstop_min])
                 if l:i >= len(l:counts)
                     call add(l:counts, l:len)
-                else
-                    let l:counts[l:i] = max([l:counts[l:i], l:len])
+                elseif l:counts[l:i] < l:len
+                    let l:counts[l:i] = l:len
                 endif
             endfor
         endfor
