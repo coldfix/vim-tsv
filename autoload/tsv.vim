@@ -14,7 +14,6 @@ call s:set_var('g:tsv_tabstop_align', 2)
 
 " TODO:
 " - [ ] delete column(s): d[n]c
-" - [ ] cycle column <Tab>/<S-Tab>
 " - [ ] cycle rows <Enter>/<S-Enter>
 " - [ ] show header -> csv.vim
 " - [ ] add variables to selectively enable autocommands
@@ -422,4 +421,50 @@ func! tsv#DeleteColumn(count, ...)
     let l:first = a:0 ? a:1 : 1
     let l:last = a:0 > 1 ? a:2 : line('$')
     call s:edit_columns(l:first, l:last, tsv#CurrentColumn(), function('s:delete'))
+endfunc
+
+" Byte columns (1-based) where the fields of line LNUM start.
+func! s:field_starts(lnum)
+    let l:csv = &filetype ==# 'csv'
+    let l:quoted = 0
+    if l:csv
+        for l:line in getline(1, a:lnum - 1)
+            let l:quoted = s:split(l:line, l:quoted, 1)[1]
+        endfor
+    endif
+    let l:starts = []
+    let l:col = 1
+    for l:f in s:split(getline(a:lnum), l:quoted, l:csv)[0]
+        call add(l:starts, l:col)
+        let l:col += len(l:f) + 1
+    endfor
+    return l:starts
+endfunc
+
+" Move to the start of the next COUNT columns, continuing on the next row.
+func! tsv#NextColumn(count)
+    for l:n in range(max([a:count, 1]))
+        let l:lnum = line('.')
+        let l:starts = s:field_starts(l:lnum)
+        let l:next = filter(copy(l:starts), 'v:val > col(".")')
+        if !empty(l:next)
+            call cursor(l:lnum, l:next[0])
+        elseif l:lnum < line('$')
+            call cursor(l:lnum + 1, 1)
+        endif
+    endfor
+endfunc
+
+" Move to the start of the current column, or the previous COUNT columns.
+func! tsv#PrevColumn(count)
+    for l:n in range(max([a:count, 1]))
+        let l:lnum = line('.')
+        let l:prev = filter(s:field_starts(l:lnum), 'v:val < col(".")')
+        if !empty(l:prev)
+            call cursor(l:lnum, l:prev[-1])
+        elseif l:lnum > 1
+            call cursor(l:lnum - 1, 1)
+            call cursor(l:lnum - 1, s:field_starts(l:lnum - 1)[-1])
+        endif
+    endfor
 endfunc

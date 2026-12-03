@@ -32,8 +32,12 @@ command! -buffer -nargs=? -range=% TsvDeleteColumn call tsv#DeleteColumn(<q-args
 nnoremap <silent> <buffer> <Plug>(tsv-insert-column-before) :<C-u>call tsv#InsertColumn(0, v:count1)<CR>
 nnoremap <silent> <buffer> <Plug>(tsv-insert-column-after) :<C-u>call tsv#InsertColumn(1, v:count1)<CR>
 nnoremap <silent> <buffer> <Plug>(tsv-delete-column) :<C-u>call tsv#DeleteColumn(v:count1)<CR>
+nnoremap <silent> <buffer> <Plug>(tsv-next-column) :<C-u>call tsv#NextColumn(v:count1)<CR>
+nnoremap <silent> <buffer> <Plug>(tsv-prev-column) :<C-u>call tsv#PrevColumn(v:count1)<CR>
 
 if !exists('g:tsv_no_mappings')
+    nmap <buffer> <Tab> <Plug>(tsv-next-column)
+    nmap <buffer> <S-Tab> <Plug>(tsv-prev-column)
     nmap <buffer> <LocalLeader>i <Plug>(tsv-insert-column-before)
     nmap <buffer> <LocalLeader>a <Plug>(tsv-insert-column-after)
     nmap <buffer> <LocalLeader>d <Plug>(tsv-delete-column)
