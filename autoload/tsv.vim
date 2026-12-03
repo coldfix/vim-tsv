@@ -21,7 +21,6 @@ call s:set_var('g:tsv_tabstop_align', 2)
 " - [ ] add variables to selectively enable autocommands
 " - [ ] how to handle CSV? -> BufReadCmd,FileReadCmd,BufWriteCmd,FileWriteCmd
 " - [ ] auto determine initial Delim
-" - [ ] compute tabstops only on viewed range (line('w0'), line('w$'))
 " - [ ] vertical index
 
 function! tsv#get_var(name, default)
@@ -36,7 +35,13 @@ endfunction
 
     func! tsv#SetTabs()
         let l:counts = []
-        let l:lines = getline(1, line('$'))
+        let l:lines = getline(line('w0'), line('w$'))
+        if len(win_findbuf(bufnr('%'))) > 1
+            let l:hdr = get(b:, 'tsv_header_lines', g:tsv_header_lines)
+            if line('w0') > 1
+                let l:lines = getline(1, l:hdr) + l:lines
+            endif
+        endif
         for l:line in l:lines
             let l:items = split(l:line, g:tsv_delim, 1)
             for l:i in range(len(l:items))
@@ -50,7 +55,10 @@ endfunction
                 endif
             endfor
         endfor
-        let &l:vartabstop = join(l:counts, ",")
+        let l:new = join(l:counts, ",")
+        if l:new !=# &l:vartabstop
+            let &l:vartabstop = l:new
+        endif
     endfunc
 
 func! tsv#Header(num=1)

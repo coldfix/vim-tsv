@@ -14,6 +14,9 @@ augroup tsv
     autocmd BufRead <buffer> call tsv#SetTabs()
     autocmd TextChanged <buffer> call tsv#SetTabs()
     autocmd TextChangedI <buffer> call tsv#SetTabs()
+    autocmd BufWinEnter <buffer> call tsv#SetTabs()
+    autocmd WinEnter <buffer> call tsv#SetTabs()
+    autocmd WinScrolled,WinResized * if &filetype ==# 'tsv' | call tsv#SetTabs() | endif
 augroup END
 
 setlocal noexpandtab
