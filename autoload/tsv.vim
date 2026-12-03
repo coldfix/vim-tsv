@@ -33,13 +33,13 @@ function! tsv#get_var(name, default)
 endfunction
 
     func! tsv#SetTabs()
+        if exists('w:tsv_owner')
+            return
+        endif
         let l:counts = []
         let l:lines = getline(line('w0'), line('w$'))
-        if line('w0') > 1
-            let l:hdr = get(b:, 'tsv_header_lines', g:tsv_header_lines)
-            if l:hdr > 0
-                let l:lines = getline(1, l:hdr) + l:lines
-            endif
+        if s:has_header()
+            let l:lines = getline(1, get(b:, 'tsv_header_lines', g:tsv_header_lines)) + l:lines
         endif
         let l:sig = join([g:tsv_delim, g:tsv_tabstop_pad, g:tsv_tabstop_align, g:tsv_tabstop_min], "|")
         if !exists('b:tsv_cache') || b:tsv_cache_sig !=# l:sig || len(b:tsv_cache) > 20000
@@ -71,47 +71,56 @@ endfunction
         endif
     endfunc
 
-" The header is a popup window overlaying the top rows of the window. It can
-" not be focused, and is closed together with the window it belongs to.
-func! tsv#CloseHeader(winid=win_getid())
-    let l:popup = getwinvar(a:winid, 'tsv_popup', 0)
-    if l:popup
-        call popup_close(l:popup)
-        call setwinvar(a:winid, 'tsv_popup', 0)
+func! s:has_header()
+    return exists('w:tsv_header') && win_id2win(w:tsv_header) > 0
+endfunc
+
+" The header is a small split above the window. It is bounced out of
+" (see tsv#HeaderEnter) and closed together with its owner window.
+func! tsv#Header(num=1)
+    if s:has_header() && getwinvar(w:tsv_header, 'tsv_owner') == win_getid()
+        return
+    endif
+    let l:owner = win_getid()
+    noautocmd exe "above " . a:num . " split"
+    let w:tsv_owner = l:owner
+    unlet! w:tsv_header
+    setl scrollopt=hor scrollbind nowrap winfixheight nocursorline
+    let &l:stl = "%#Normal#" . repeat("_", winwidth(0))
+    call cursor(1, 1)
+    let l:header = win_getid()
+    noautocmd call win_gotoid(l:owner)
+    let w:tsv_header = l:header
+    setl scrollopt=hor scrollbind nowrap
+endfunc
+
+func! tsv#HeaderEnter()
+    if exists('w:tsv_owner') && win_id2win(w:tsv_owner) > 0
+        noautocmd call win_gotoid(w:tsv_owner)
     endif
 endfunc
 
-func! tsv#Header()
-    if win_gettype() ==# 'popup' || &filetype !=# 'tsv'
+func! s:close_win(id, ...)
+    if win_id2win(a:id) == 0
         return
     endif
-    let l:num = get(b:, 'tsv_header_lines', g:tsv_header_lines)
-    if l:num <= 0 || line('w0') <= l:num
-        call tsv#CloseHeader()
-        return
-    endif
-    let [l:row, l:col] = win_screenpos(0)
-    let l:opts = {
-        \ 'line': l:row, 'col': l:col, 'pos': 'topleft',
-        \ 'minwidth': winwidth(0), 'maxwidth': winwidth(0),
-        \ 'minheight': l:num, 'maxheight': l:num,
-        \ 'firstline': 1, 'wrap': 0, 'scrollbar': 0, 'zindex': 50,
-        \ }
-    let l:popup = get(w:, 'tsv_popup', 0)
-    if l:popup && !empty(popup_getpos(l:popup))
-        call popup_setoptions(l:popup, l:opts)
+    if winnr('$') == 1
+        quit
     else
-        let l:popup = popup_create(bufnr('%'), l:opts)
-        let w:tsv_popup = l:popup
+        call win_execute(a:id, 'close')
     endif
-    call setwinvar(l:popup, '&vartabstop', &l:vartabstop)
-    call setwinvar(l:popup, '&list', &l:list)
-    call setwinvar(l:popup, '&number', &l:number)
-    call setwinvar(l:popup, '&numberwidth', &l:numberwidth)
-    call win_execute(l:popup, 'call winrestview({"leftcol": ' . winsaveview().leftcol . '})')
 endfunc
 
-func! tsv#Refresh()
-    call tsv#SetTabs()
-    call tsv#Header()
+func! tsv#OnWinClosed(id)
+    let l:header = getwinvar(a:id, 'tsv_header', 0)
+    if l:header && getwinvar(l:header, 'tsv_owner') == a:id
+        call timer_start(0, function('s:close_win', [l:header]))
+    endif
+endfunc
+
+func! tsv#CheckHeader()
+    if s:has_header() && &filetype !=# 'tsv'
+        call timer_start(0, function('s:close_win', [w:tsv_header]))
+        unlet w:tsv_header
+    endif
 endfunc
