@@ -18,7 +18,6 @@ call s:set_var('g:tsv_tabstop_align', 2)
 " - [ ] cycle rows <Enter>/<S-Enter>
 " - [ ] show header -> csv.vim
 " - [ ] add variables to selectively enable autocommands
-" - [ ] how to handle CSV? -> BufReadCmd,FileReadCmd,BufWriteCmd,FileWriteCmd
 " - [ ] auto determine initial Delim
 " - [ ] vertical index
 
@@ -119,8 +118,122 @@ func! tsv#OnWinClosed(id)
 endfunc
 
 func! tsv#CheckHeader()
-    if s:has_header() && &filetype !=# 'tsv'
+    if s:has_header() && !tsv#IsTsv()
         call timer_start(0, function('s:close_win', [w:tsv_header]))
         unlet w:tsv_header
     endif
+endfunc
+
+func! tsv#IsTsv()
+    return &filetype ==# 'tsv' || &filetype ==# 'csv'
+endfunc
+
+" CSV files are shown with tabs as delimiters so that 'vartabstop' can align
+" them, and are converted back when writing. Delimiters inside double quotes
+" (also across lines) are left alone, so the conversion is lossless.
+func! tsv#Convert(lines, from, to)
+    let l:pat = '\V' . escape(a:from, '\')
+    let l:flen = len(a:from)
+    let l:quoted = 0
+    let l:res = []
+    for l:line in a:lines
+        if !l:quoted && stridx(l:line, '"') < 0
+            call add(l:res, join(split(l:line, l:pat, 1), a:to))
+            continue
+        endif
+        let l:out = ''
+        let l:i = 0
+        let l:n = len(l:line)
+        while l:i < l:n
+            let l:c = l:line[l:i]
+            if l:c ==# '"'
+                let l:quoted = !l:quoted
+            elseif !l:quoted && strpart(l:line, l:i, l:flen) ==# a:from
+                let l:out .= a:to
+                let l:i += l:flen
+                continue
+            endif
+            let l:out .= l:c
+            let l:i += 1
+        endwhile
+        call add(l:res, l:out)
+    endfor
+    return l:res
+endfunc
+
+" Delimiter: b:tsv_csv_delim, else g:tsv_csv_delim, else detected from the
+" first lines of the file (',' ';' or '|'), else ','.
+func! tsv#CsvDelim()
+    return get(b:, 'tsv_csv_delim', get(g:, 'tsv_csv_delim', ','))
+endfunc
+
+func! s:detect_delim(file)
+    let l:best = ','
+    let l:max = 0
+    let l:sample = map(readfile(a:file, '', 20), 'substitute(v:val, ''"[^"]*"'', "", "g")')
+    for l:d in [',', ';', '|']
+        let l:count = 0
+        for l:line in l:sample
+            let l:count += len(split(l:line, '\V' . l:d, 1)) - 1
+        endfor
+        if l:count > l:max
+            let [l:best, l:max] = [l:d, l:count]
+        endif
+    endfor
+    return l:best
+endfunc
+
+func! tsv#CsvRead(file, whole)
+    if !filereadable(a:file)
+        if a:whole
+            setlocal filetype=csv
+        endif
+        return
+    endif
+    if a:whole && !exists('b:tsv_csv_delim') && !exists('g:tsv_csv_delim')
+        let b:tsv_csv_delim = s:detect_delim(a:file)
+    endif
+    if a:whole
+        let l:empty = line2byte(1) == -1
+        silent execute 'keepalt 0read ' . fnameescape(a:file)
+        if !l:empty
+            silent $delete _
+        endif
+        let l:first = 1
+        let l:last = line('$')
+    else
+        silent execute 'keepalt read ' . fnameescape(a:file)
+        let l:first = line("'[")
+        let l:last = line("']")
+    endif
+    call setline(l:first, tsv#Convert(getline(l:first, l:last), tsv#CsvDelim(), "\t"))
+    if a:whole
+        setlocal nomodified
+        setlocal filetype=csv
+    endif
+endfunc
+
+func! tsv#CsvWrite(file, whole)
+    let l:first = a:whole ? 1 : line("'[")
+    let l:last = a:whole ? line('$') : line("']")
+    let l:lines = tsv#Convert(getline(l:first, l:last), "\t", tsv#CsvDelim())
+    if &fileformat ==# 'dos'
+        call map(l:lines, 'v:val . "\r"')
+    endif
+    let l:enc = empty(&fileencoding) ? &encoding : &fileencoding
+    if l:enc !=# &encoding
+        call map(l:lines, 'iconv(v:val, &encoding, l:enc)')
+    endif
+    if &bomb && l:first == 1
+        let l:lines[0] = (l:enc =~? '^utf-8$' ? "\xef\xbb\xbf" : '') . l:lines[0]
+    endif
+    let l:flags = (&endofline || &fixendofline) ? '' : 'b'
+    if writefile(l:lines, a:file, l:flags) != 0
+        echoerr 'Cannot write ' . a:file
+        return
+    endif
+    if a:whole && fnamemodify(a:file, ':p') ==# expand('%:p')
+        setlocal nomodified
+    endif
+    echo '"' . a:file . '" ' . len(l:lines) . 'L written (csv)'
 endfunc
