@@ -32,15 +32,23 @@ function! tsv#get_var(name, default)
 endfunction
 
     func! tsv#SetTabs()
-        if exists('w:tsv_owner')
+        if win_gettype() ==# 'popup' || (has('nvim') && nvim_win_get_config(0).relative !=# '')
+            return
+        endif
+        let l:hdrn = get(b:, 'tsv_header_lines', g:tsv_header_lines)
+        let l:sig = join([g:tsv_delim, g:tsv_tabstop_pad, g:tsv_tabstop_align, g:tsv_tabstop_min], "|")
+        let l:key = [line('w0'), line('w$'), b:changedtick, l:hdrn, l:sig]
+        if get(w:, 'tsv_tabs_key', []) ==# l:key
+            if &l:vartabstop !=# w:tsv_tabs_val
+                let &l:vartabstop = w:tsv_tabs_val
+            endif
             return
         endif
         let l:counts = []
         let l:lines = getline(line('w0'), line('w$'))
-        if s:has_header()
+        if line('w0') > 1 && get(b:, 'tsv_header_lines', g:tsv_header_lines) > 0
             let l:lines = getline(1, get(b:, 'tsv_header_lines', g:tsv_header_lines)) + l:lines
         endif
-        let l:sig = join([g:tsv_delim, g:tsv_tabstop_pad, g:tsv_tabstop_align, g:tsv_tabstop_min], "|")
         if !exists('b:tsv_cache') || b:tsv_cache_sig !=# l:sig || len(b:tsv_cache) > 20000
             let b:tsv_cache = {}
             let b:tsv_cache_sig = l:sig
@@ -65,62 +73,146 @@ endfunction
             endfor
         endfor
         let l:new = join(l:counts, ",")
+        let w:tsv_tabs_key = l:key
+        let w:tsv_tabs_val = l:new
         if l:new !=# &l:vartabstop
             let &l:vartabstop = l:new
         endif
     endfunc
 
 func! s:has_header()
-    return exists('w:tsv_header') && win_id2win(w:tsv_header) > 0
+    return exists('w:tsv_header') && w:tsv_header != 0
 endfunc
 
-" The header is a small split above the window. It is bounced out of
-" (see tsv#HeaderEnter) and closed together with its owner window.
-func! tsv#Header(num=1)
-    if s:has_header() && getwinvar(w:tsv_header, 'tsv_owner') == win_getid()
-        return
+" Colors for the header: a slightly lighter/darker copy of Normal with dimmed
+" text. Override with your own `highlight TsvHeader ...`.
+func! s:rgb(name, what)
+    let l:c = synIDattr(synIDtrans(hlID(a:name)), a:what . '#')
+    if l:c !~# '^#\x\{6}$'
+        return []
     endif
-    let l:owner = win_getid()
-    noautocmd exe "above " . a:num . " split"
-    let w:tsv_owner = l:owner
-    unlet! w:tsv_header
-    setl scrollopt=hor scrollbind nowrap winfixheight nocursorline
-    let &l:stl = "%#Normal#" . repeat("_", winwidth(0))
-    call cursor(1, 1)
-    let l:header = win_getid()
-    noautocmd call win_gotoid(l:owner)
-    let w:tsv_header = l:header
-    setl scrollopt=hor scrollbind nowrap
+    return [str2nr(l:c[1:2], 16), str2nr(l:c[3:4], 16), str2nr(l:c[5:6], 16)]
 endfunc
 
-func! tsv#HeaderEnter()
-    if exists('w:tsv_owner') && win_id2win(w:tsv_owner) > 0
-        noautocmd call win_gotoid(w:tsv_owner)
-    endif
+func! s:mix(a, b, t)
+    return printf('#%02x%02x%02x',
+        \ float2nr(a:a[0] * (1 - a:t) + a:b[0] * a:t),
+        \ float2nr(a:a[1] * (1 - a:t) + a:b[1] * a:t),
+        \ float2nr(a:a[2] * (1 - a:t) + a:b[2] * a:t))
 endfunc
 
-func! s:close_win(id, ...)
-    if win_id2win(a:id) == 0
-        return
-    endif
-    if winnr('$') == 1
-        quit
+func! tsv#Highlight()
+    let l:fg = s:rgb('Normal', 'fg')
+    let l:bg = s:rgb('Normal', 'bg')
+    if empty(l:fg) || empty(l:bg)
+        highlight default link TsvHeader CursorLine
     else
-        call win_execute(a:id, 'close')
+        execute 'highlight default TsvHeader guifg=' . s:mix(l:fg, l:bg, 0.3)
+            \ . ' guibg=' . s:mix(l:bg, l:fg, 0.06)
     endif
+endfunc
+
+" The header is a popup (Vim) or floating window (Neovim) overlaying the top
+" rows of the window. It can not be focused and goes away with its window.
+func! tsv#CloseHeader(winid=win_getid())
+    let l:h = getwinvar(a:winid, 'tsv_header', 0)
+    if l:h
+        if has('nvim')
+            if nvim_win_is_valid(l:h)
+                call nvim_win_close(l:h, v:true)
+            endif
+        else
+            call popup_close(l:h)
+        endif
+        call setwinvar(a:winid, 'tsv_header', 0)
+    endif
+endfunc
+
+func! s:header_alive(h)
+    return has('nvim') ? nvim_win_is_valid(a:h) : !empty(popup_getpos(a:h))
+endfunc
+
+func! tsv#Header()
+    if !tsv#IsTsv() || (!has('nvim') && win_gettype() ==# 'popup')
+        return
+    endif
+    if has('nvim') && nvim_win_get_config(0).relative !=# ''
+        return
+    endif
+    let l:num = get(b:, 'tsv_header_lines', g:tsv_header_lines)
+    if l:num <= 0 || line('w0') <= l:num
+        call tsv#CloseHeader()
+        return
+    endif
+    let l:width = winwidth(0)
+    let l:h = get(w:, 'tsv_header', 0)
+    let l:alive = l:h && s:header_alive(l:h)
+    let l:geom = [win_screenpos(0), l:width, l:num, bufnr('%')]
+    let l:view = [winsaveview().leftcol, &l:list, &l:number, &l:numberwidth]
+    if l:alive && get(w:, 'tsv_hgeom', []) ==# l:geom && get(w:, 'tsv_hview', []) ==# l:view
+        return
+    endif
+    if !l:alive || get(w:, 'tsv_hgeom', []) !=# l:geom
+        if has('nvim')
+            let l:cfg = {'relative': 'win', 'win': win_getid(), 'row': 0, 'col': 0,
+                \ 'width': l:width, 'height': l:num}
+            if l:alive
+                call nvim_win_set_config(l:h, l:cfg)
+            else
+                let l:cfg.focusable = v:false
+                let l:cfg.style = 'minimal'
+                let l:cfg.zindex = 50
+                let l:h = nvim_open_win(bufnr('%'), v:false, l:cfg)
+                call setwinvar(l:h, '&winhighlight', 'Normal:TsvHeader,NormalFloat:TsvHeader')
+                call setwinvar(l:h, '&wrap', 0)
+                let w:tsv_header = l:h
+            endif
+        else
+            let [l:row, l:col] = l:geom[0]
+            let l:opts = {
+                \ 'line': l:row, 'col': l:col, 'pos': 'topleft',
+                \ 'minwidth': l:width, 'maxwidth': l:width,
+                \ 'minheight': l:num, 'maxheight': l:num,
+                \ 'firstline': 1, 'wrap': 0, 'scrollbar': 0, 'zindex': 50,
+                \ 'highlight': 'TsvHeader',
+                \ }
+            if l:alive
+                call popup_setoptions(l:h, l:opts)
+            else
+                let l:h = popup_create(bufnr('%'), l:opts)
+                let w:tsv_header = l:h
+            endif
+        endif
+        let w:tsv_hgeom = l:geom
+        let w:tsv_hview = []
+    endif
+    if get(w:, 'tsv_hview', []) !=# l:view
+        call setwinvar(l:h, '&list', l:view[1])
+        call setwinvar(l:h, '&number', l:view[2])
+        call setwinvar(l:h, '&numberwidth', l:view[3])
+        call win_execute(l:h, 'call winrestview({"topline": 1, "lnum": 1, "leftcol": ' . l:view[0] . '})')
+        let w:tsv_hview = l:view
+    endif
+endfunc
+
+func! tsv#Refresh()
+    call tsv#SetTabs()
+    call tsv#Header()
+endfunc
+
+func! s:close_later(winid, ...)
+    call tsv#CloseHeader(a:winid)
 endfunc
 
 func! tsv#OnWinClosed(id)
-    let l:header = getwinvar(a:id, 'tsv_header', 0)
-    if l:header && getwinvar(l:header, 'tsv_owner') == a:id
-        call timer_start(0, function('s:close_win', [l:header]))
+    if getwinvar(a:id, 'tsv_header', 0)
+        call timer_start(0, function('s:close_later', [a:id]))
     endif
 endfunc
 
 func! tsv#CheckHeader()
     if s:has_header() && !tsv#IsTsv()
-        call timer_start(0, function('s:close_win', [w:tsv_header]))
-        unlet w:tsv_header
+        call tsv#CloseHeader()
     endif
 endfunc
 
@@ -237,3 +329,5 @@ func! tsv#CsvWrite(file, whole)
     endif
     echo '"' . a:file . '" ' . len(l:lines) . 'L written (csv)'
 endfunc
+
+call tsv#Highlight()
