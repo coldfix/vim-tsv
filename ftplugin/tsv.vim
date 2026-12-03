@@ -16,4 +16,9 @@ augroup tsv
     autocmd TextChangedI <buffer> call tsv#SetTabs()
 augroup END
 
-call tsv#Header(b:tsv_header_lines)
+setlocal noexpandtab
+if exists("b:tsv_header_lines")
+    call tsv#Header(b:tsv_header_lines)
+else
+    call tsv#Header(1)
+endif

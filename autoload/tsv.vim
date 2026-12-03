@@ -1,17 +1,18 @@
 " Set defaults
 
 function s:set_var(name, value)
-    if !exists(name)
-        execute "let " . name . " = a:value"
+    if !exists(a:name)
+        execute "let " . a:name . " = a:value"
     endif
-end
+endfunction
 
 call s:set_var('g:tsv_delim', '\t')
 call s:set_var('g:tsv_header_lines', 1)
 call s:set_var('g:tsv_tabstop_min', 4)
 call s:set_var('g:tsv_tabstop_pad', 3)
 call s:set_var('g:tsv_tabstop_align', 2)
-call s:set_var('g:tsv_use_python', has('python3'))
+" call s:set_var('g:tsv_use_python', has('python3'))
+call s:set_var('g:tsv_use_python', 0)
 
 " TODO:
 " - [ ] delete column(s): d[n]c
@@ -41,7 +42,7 @@ if !g:tsv_use_python
         let l:counts = []
         let l:lines = getline(1, line('$'))
         for l:line in l:lines
-            let l:items = split(l:line, b:tsv_delim, 1)
+            let l:items = split(l:line, g:tsv_delim, 1)
             for l:i in range(len(l:items))
                 let l:len = strdisplaywidth(l:items[l:i]) + g:tsv_tabstop_pad
                 let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
