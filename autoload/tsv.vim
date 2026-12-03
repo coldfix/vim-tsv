@@ -331,3 +331,95 @@ func! tsv#CsvWrite(file, whole)
 endfunc
 
 call tsv#Highlight()
+
+" Column editing. Rows are split on tabs; in csv buffers tabs inside double
+" quotes (also across lines) are part of a field. Lines that start inside a
+" quoted field are continuations and are never touched.
+func! s:split(line, quoted, csv)
+    if !a:csv || (!a:quoted && stridx(a:line, '"') < 0)
+        return [split(a:line, '\t', 1), a:quoted]
+    endif
+    let l:fields = []
+    let l:cur = ''
+    let l:quoted = a:quoted
+    for l:c in split(a:line, '\zs')
+        if l:c ==# '"'
+            let l:quoted = !l:quoted
+        elseif l:c ==# "\t" && !l:quoted
+            call add(l:fields, l:cur)
+            let l:cur = ''
+            continue
+        endif
+        let l:cur .= l:c
+    endfor
+    call add(l:fields, l:cur)
+    return [l:fields, l:quoted]
+endfunc
+
+" 0-based column of the cursor.
+func! tsv#CurrentColumn()
+    let l:csv = &filetype ==# 'csv'
+    let l:quoted = 0
+    if l:csv
+        for l:line in getline(1, line('.') - 1)
+            let l:quoted = s:split(l:line, l:quoted, 1)[1]
+        endfor
+    endif
+    let l:prefix = strpart(getline('.'), 0, col('.') - 1)
+    return len(s:split(l:prefix, l:quoted, l:csv)[0]) - 1
+endfunc
+
+func! s:edit_columns(first, last, idx, Fn)
+    let l:csv = &filetype ==# 'csv'
+    let l:cur = line('.')
+    let l:curfields = []
+    let l:quoted = 0
+    for l:lnum in range(1, a:last)
+        let l:line = getline(l:lnum)
+        let l:start = l:quoted
+        let [l:fields, l:quoted] = s:split(l:line, l:quoted, l:csv)
+        if l:start || l:lnum < a:first
+            continue
+        endif
+        let l:fields = a:Fn(l:fields, a:idx)
+        call setline(l:lnum, join(l:fields, "\t"))
+        if l:lnum == l:cur
+            let l:curfields = l:fields
+        endif
+    endfor
+    if !empty(l:curfields)
+        let l:off = 0
+        for l:f in l:curfields[: a:idx - 1]
+            let l:off += len(l:f) + 1
+        endfor
+        call cursor(l:cur, l:off + 1)
+    endif
+endfunc
+
+func! s:insert(fields, idx)
+    let l:f = a:fields
+    while len(l:f) < a:idx
+        call add(l:f, '')
+    endwhile
+    return (a:idx > 0 ? l:f[: a:idx - 1] : []) + repeat([''], s:count) + l:f[a:idx :]
+endfunc
+
+func! s:delete(fields, idx)
+    return (a:idx > 0 ? a:fields[: a:idx - 1] : []) + a:fields[a:idx + s:count :]
+endfunc
+
+" Insert COUNT empty columns before (or after, if AFTER) the cursor column.
+func! tsv#InsertColumn(after, count, ...)
+    let s:count = max([a:count, 1])
+    let l:first = a:0 ? a:1 : 1
+    let l:last = a:0 > 1 ? a:2 : line('$')
+    call s:edit_columns(l:first, l:last, tsv#CurrentColumn() + (a:after ? 1 : 0), function('s:insert'))
+endfunc
+
+" Delete COUNT columns starting at the cursor column.
+func! tsv#DeleteColumn(count, ...)
+    let s:count = max([a:count, 1])
+    let l:first = a:0 ? a:1 : 1
+    let l:last = a:0 > 1 ? a:2 : line('$')
+    call s:edit_columns(l:first, l:last, tsv#CurrentColumn(), function('s:delete'))
+endfunc

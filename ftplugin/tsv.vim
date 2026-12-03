@@ -25,3 +25,16 @@ augroup END
 
 setlocal noexpandtab
 call tsv#Refresh()
+
+command! -buffer -bang -nargs=? -range=% TsvInsertColumn call tsv#InsertColumn(<bang>0, <q-args> == '' ? 1 : str2nr(<q-args>), <line1>, <line2>)
+command! -buffer -nargs=? -range=% TsvDeleteColumn call tsv#DeleteColumn(<q-args> == '' ? 1 : str2nr(<q-args>), <line1>, <line2>)
+
+nnoremap <silent> <buffer> <Plug>(tsv-insert-column-before) :<C-u>call tsv#InsertColumn(0, v:count1)<CR>
+nnoremap <silent> <buffer> <Plug>(tsv-insert-column-after) :<C-u>call tsv#InsertColumn(1, v:count1)<CR>
+nnoremap <silent> <buffer> <Plug>(tsv-delete-column) :<C-u>call tsv#DeleteColumn(v:count1)<CR>
+
+if !exists('g:tsv_no_mappings')
+    nmap <buffer> <LocalLeader>i <Plug>(tsv-insert-column-before)
+    nmap <buffer> <LocalLeader>a <Plug>(tsv-insert-column-after)
+    nmap <buffer> <LocalLeader>d <Plug>(tsv-delete-column)
+endif
