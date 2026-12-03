@@ -42,16 +42,27 @@ endfunction
                 let l:lines = getline(1, l:hdr) + l:lines
             endif
         endif
+        let l:sig = join([g:tsv_delim, g:tsv_tabstop_pad, g:tsv_tabstop_align, g:tsv_tabstop_min], "|")
+        if !exists('b:tsv_cache') || b:tsv_cache_sig !=# l:sig || len(b:tsv_cache) > 20000
+            let b:tsv_cache = {}
+            let b:tsv_cache_sig = l:sig
+        endif
         for l:line in l:lines
-            let l:items = split(l:line, g:tsv_delim, 1)
-            for l:i in range(len(l:items))
-                let l:len = strdisplaywidth(l:items[l:i]) + g:tsv_tabstop_pad
-                let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
-                let l:len = max([l:len, g:tsv_tabstop_min])
+            if !has_key(b:tsv_cache, l:line)
+                let l:w = []
+                for l:item in split(l:line, g:tsv_delim, 1)
+                    let l:len = strdisplaywidth(l:item) + g:tsv_tabstop_pad
+                    let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
+                    call add(l:w, max([l:len, g:tsv_tabstop_min]))
+                endfor
+                let b:tsv_cache[l:line] = l:w
+            endif
+            let l:widths = b:tsv_cache[l:line]
+            for l:i in range(len(l:widths))
                 if l:i >= len(l:counts)
-                    call add(l:counts, l:len)
-                elseif l:counts[l:i] < l:len
-                    let l:counts[l:i] = l:len
+                    call add(l:counts, l:widths[l:i])
+                elseif l:counts[l:i] < l:widths[l:i]
+                    let l:counts[l:i] = l:widths[l:i]
                 endif
             endfor
         endfor
