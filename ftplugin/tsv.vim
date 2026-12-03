@@ -9,19 +9,16 @@ setlocal listchars=tab:·\ \|
 
 augroup tsv
     autocmd! * <buffer>
-    autocmd FileType tsv call tsv#SetTabs()
-    autocmd BufEnter <buffer> call tsv#SetTabs()
-    autocmd BufRead <buffer> call tsv#SetTabs()
-    autocmd TextChanged <buffer> call tsv#SetTabs()
-    autocmd TextChangedI <buffer> call tsv#SetTabs()
-    autocmd BufWinEnter <buffer> call tsv#SetTabs()
-    autocmd WinEnter <buffer> call tsv#SetTabs()
-    autocmd WinScrolled,WinResized * if &filetype ==# 'tsv' | call tsv#SetTabs() | endif
+    autocmd FileType tsv call tsv#Refresh()
+    autocmd BufEnter <buffer> call tsv#Refresh()
+    autocmd BufRead <buffer> call tsv#Refresh()
+    autocmd TextChanged <buffer> call tsv#Refresh()
+    autocmd TextChangedI <buffer> call tsv#Refresh()
+    autocmd BufWinEnter <buffer> call tsv#Refresh()
+    autocmd WinEnter <buffer> call tsv#Refresh()
+    autocmd BufWinLeave <buffer> call tsv#CloseHeader()
+    autocmd WinScrolled,WinResized * if &filetype ==# 'tsv' | call tsv#Refresh() | endif
+    autocmd WinClosed * call tsv#CloseHeader(str2nr(expand('<amatch>')))
 augroup END
 
 setlocal noexpandtab
-if exists("b:tsv_header_lines")
-    call tsv#Header(b:tsv_header_lines)
-else
-    call tsv#Header(1)
-endif

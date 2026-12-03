@@ -17,7 +17,6 @@ call s:set_var('g:tsv_tabstop_align', 2)
 " - [ ] cycle column <Tab>/<S-Tab>
 " - [ ] cycle rows <Enter>/<S-Enter>
 " - [ ] show header -> csv.vim
-" - [ ] auto-close header (BufWinLeave?)
 " - [ ] add variables to selectively enable autocommands
 " - [ ] how to handle CSV? -> BufReadCmd,FileReadCmd,BufWriteCmd,FileWriteCmd
 " - [ ] auto determine initial Delim
@@ -36,9 +35,9 @@ endfunction
     func! tsv#SetTabs()
         let l:counts = []
         let l:lines = getline(line('w0'), line('w$'))
-        if len(win_findbuf(bufnr('%'))) > 1
+        if line('w0') > 1
             let l:hdr = get(b:, 'tsv_header_lines', g:tsv_header_lines)
-            if line('w0') > 1
+            if l:hdr > 0
                 let l:lines = getline(1, l:hdr) + l:lines
             endif
         endif
@@ -72,12 +71,47 @@ endfunction
         endif
     endfunc
 
-func! tsv#Header(num=1)
-    noautocmd exe "above " . a:num . " split"
-    setl scrollopt=hor scrollbind cursorbind nowrap
-    " noautocmd 1
-    let &l:stl="%#Normal#" . repeat("_", winwidth(0))
-    noautocmd wincmd p
-    setl scrollopt=hor scrollbind cursorbind nowrap
-    call feedkeys("")
+" The header is a popup window overlaying the top rows of the window. It can
+" not be focused, and is closed together with the window it belongs to.
+func! tsv#CloseHeader(winid=win_getid())
+    let l:popup = getwinvar(a:winid, 'tsv_popup', 0)
+    if l:popup
+        call popup_close(l:popup)
+        call setwinvar(a:winid, 'tsv_popup', 0)
+    endif
+endfunc
+
+func! tsv#Header()
+    if win_gettype() ==# 'popup' || &filetype !=# 'tsv'
+        return
+    endif
+    let l:num = get(b:, 'tsv_header_lines', g:tsv_header_lines)
+    if l:num <= 0 || line('w0') <= l:num
+        call tsv#CloseHeader()
+        return
+    endif
+    let [l:row, l:col] = win_screenpos(0)
+    let l:opts = {
+        \ 'line': l:row, 'col': l:col, 'pos': 'topleft',
+        \ 'minwidth': winwidth(0), 'maxwidth': winwidth(0),
+        \ 'minheight': l:num, 'maxheight': l:num,
+        \ 'firstline': 1, 'wrap': 0, 'scrollbar': 0, 'zindex': 50,
+        \ }
+    let l:popup = get(w:, 'tsv_popup', 0)
+    if l:popup && !empty(popup_getpos(l:popup))
+        call popup_setoptions(l:popup, l:opts)
+    else
+        let l:popup = popup_create(bufnr('%'), l:opts)
+        let w:tsv_popup = l:popup
+    endif
+    call setwinvar(l:popup, '&vartabstop', &l:vartabstop)
+    call setwinvar(l:popup, '&list', &l:list)
+    call setwinvar(l:popup, '&number', &l:number)
+    call setwinvar(l:popup, '&numberwidth', &l:numberwidth)
+    call win_execute(l:popup, 'call winrestview({"leftcol": ' . winsaveview().leftcol . '})')
+endfunc
+
+func! tsv#Refresh()
+    call tsv#SetTabs()
+    call tsv#Header()
 endfunc
