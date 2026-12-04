@@ -289,10 +289,10 @@ func! tsv#CsvRead(file, whole)
         let b:tsv_csv_delim = s:detect_delim(a:file)
     endif
     if a:whole
-        let l:empty = line2byte(1) == -1
         silent execute 'keepalt 0read ' . fnameescape(a:file)
-        if !l:empty
-            silent $delete _
+        let l:readlast = line("']")
+        if line('$') > l:readlast
+            silent execute l:readlast + 1 . ',$delete _'
         endif
         let l:first = 1
         let l:last = line('$')
