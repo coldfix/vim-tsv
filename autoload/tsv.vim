@@ -355,15 +355,29 @@ func! s:split(line, quoted, csv)
     return [l:fields, l:quoted]
 endfunc
 
+" Whether line LNUM starts inside a quoted field. The scan resumes from the
+" last computed line while the buffer is unchanged.
+func! s:quoted_at(lnum)
+    let l:c = get(b:, 'tsv_qcache', {})
+    if get(l:c, 'tick', -1) != b:changedtick || l:c.lnum > a:lnum
+        let l:c = {'tick': b:changedtick, 'lnum': 1, 'quoted': 0}
+    endif
+    let l:quoted = l:c.quoted
+    if l:c.lnum < a:lnum
+        for l:line in getline(l:c.lnum, a:lnum - 1)
+            let l:quoted = s:split(l:line, l:quoted, 1)[1]
+        endfor
+        let l:c.lnum = a:lnum
+        let l:c.quoted = l:quoted
+    endif
+    let b:tsv_qcache = l:c
+    return l:quoted
+endfunc
+
 " 0-based column of the cursor.
 func! tsv#CurrentColumn()
     let l:csv = &filetype ==# 'csv'
-    let l:quoted = 0
-    if l:csv
-        for l:line in getline(1, line('.') - 1)
-            let l:quoted = s:split(l:line, l:quoted, 1)[1]
-        endfor
-    endif
+    let l:quoted = l:csv ? s:quoted_at(line('.')) : 0
     let l:prefix = strpart(getline('.'), 0, col('.') - 1)
     return len(s:split(l:prefix, l:quoted, l:csv)[0]) - 1
 endfunc
@@ -423,32 +437,14 @@ func! tsv#DeleteColumn(count, ...)
     call s:edit_columns(l:first, l:last, tsv#CurrentColumn(), function('s:delete'))
 endfunc
 
-" Byte columns (1-based) where the fields of line LNUM start.
-func! s:field_starts(lnum)
-    let l:csv = &filetype ==# 'csv'
-    let l:quoted = 0
-    if l:csv
-        for l:line in getline(1, a:lnum - 1)
-            let l:quoted = s:split(l:line, l:quoted, 1)[1]
-        endfor
-    endif
-    let l:starts = []
-    let l:col = 1
-    for l:f in s:split(getline(a:lnum), l:quoted, l:csv)[0]
-        call add(l:starts, l:col)
-        let l:col += len(l:f) + 1
-    endfor
-    return l:starts
-endfunc
-
 " Move to the start of the next COUNT columns, continuing on the next row.
+" Columns are delimited by literal tabs.
 func! tsv#NextColumn(count)
     for l:n in range(max([a:count, 1]))
         let l:lnum = line('.')
-        let l:starts = s:field_starts(l:lnum)
-        let l:next = filter(copy(l:starts), 'v:val > col(".")')
-        if !empty(l:next)
-            call cursor(l:lnum, l:next[0])
+        let l:idx = stridx(getline(l:lnum), "\t", col('.') - 1)
+        if l:idx >= 0
+            call cursor(l:lnum, l:idx + 2)
         elseif l:lnum < line('$')
             call cursor(l:lnum + 1, 1)
         endif
@@ -459,12 +455,12 @@ endfunc
 func! tsv#PrevColumn(count)
     for l:n in range(max([a:count, 1]))
         let l:lnum = line('.')
-        let l:prev = filter(s:field_starts(l:lnum), 'v:val < col(".")')
-        if !empty(l:prev)
-            call cursor(l:lnum, l:prev[-1])
+        let l:col = col('.')
+        if l:col > 1
+            let l:idx = l:col >= 3 ? strridx(getline(l:lnum), "\t", l:col - 3) : -1
+            call cursor(l:lnum, l:idx + 2)
         elseif l:lnum > 1
-            call cursor(l:lnum - 1, 1)
-            call cursor(l:lnum - 1, s:field_starts(l:lnum - 1)[-1])
+            call cursor(l:lnum - 1, strridx(getline(l:lnum - 1), "\t") + 2)
         endif
     endfor
 endfunc
