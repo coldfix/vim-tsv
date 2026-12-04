@@ -39,7 +39,14 @@ endfunction
             return
         endif
         let l:counts = []
-        let l:lines = getline(l:w0, l:key[1])
+        let l:lines = filter(getline(l:w0, l:key[1]), 'v:val !=# ""')
+        if empty(l:lines) && exists('w:tsv_tabs_val')
+            let w:tsv_tabs_key = l:key
+            if &l:vartabstop !=# w:tsv_tabs_val
+                let &l:vartabstop = w:tsv_tabs_val
+            endif
+            return
+        endif
         if l:w0 > 1 && l:hdrn > 0
             let l:lines = getline(1, l:hdrn) + l:lines
         endif
