@@ -228,7 +228,6 @@ endfunc
 " (also across lines) are left alone, so the conversion is lossless.
 func! tsv#Convert(lines, from, to)
     let l:pat = '\V' . escape(a:from, '\')
-    let l:flen = len(a:from)
     let l:quoted = 0
     let l:res = []
     for l:line in a:lines
@@ -237,19 +236,18 @@ func! tsv#Convert(lines, from, to)
             continue
         endif
         let l:out = ''
-        let l:i = 0
-        let l:n = len(l:line)
-        while l:i < l:n
-            let l:c = l:line[l:i]
-            if l:c ==# '"'
-                let l:quoted = !l:quoted
-            elseif !l:quoted && strpart(l:line, l:i, l:flen) ==# a:from
-                let l:out .= a:to
-                let l:i += l:flen
-                continue
+        let l:pos = 0
+        while 1
+            let l:q = stridx(l:line, '"', l:pos)
+            if l:q < 0
+                let l:rest = strpart(l:line, l:pos)
+                let l:out .= l:quoted ? l:rest : join(split(l:rest, l:pat, 1), a:to)
+                break
             endif
-            let l:out .= l:c
-            let l:i += 1
+            let l:seg = strpart(l:line, l:pos, l:q - l:pos)
+            let l:out .= (l:quoted ? l:seg : join(split(l:seg, l:pat, 1), a:to)) . '"'
+            let l:quoted = !l:quoted
+            let l:pos = l:q + 1
         endwhile
         call add(l:res, l:out)
     endfor
@@ -345,16 +343,27 @@ func! s:split(line, quoted, csv)
     let l:fields = []
     let l:cur = ''
     let l:quoted = a:quoted
-    for l:c in split(a:line, '\zs')
-        if l:c ==# '"'
-            let l:quoted = !l:quoted
-        elseif l:c ==# "\t" && !l:quoted
-            call add(l:fields, l:cur)
-            let l:cur = ''
-            continue
+    let l:pos = 0
+    while 1
+        let l:q = stridx(a:line, '"', l:pos)
+        let l:seg = l:q < 0 ? strpart(a:line, l:pos) : strpart(a:line, l:pos, l:q - l:pos)
+        if l:quoted
+            let l:cur .= l:seg
+        else
+            let l:parts = split(l:seg, '\t', 1)
+            let l:cur .= l:parts[0]
+            for l:p in l:parts[1:]
+                call add(l:fields, l:cur)
+                let l:cur = l:p
+            endfor
         endif
-        let l:cur .= l:c
-    endfor
+        if l:q < 0
+            break
+        endif
+        let l:cur .= '"'
+        let l:quoted = !l:quoted
+        let l:pos = l:q + 1
+    endwhile
     call add(l:fields, l:cur)
     return [l:fields, l:quoted]
 endfunc
