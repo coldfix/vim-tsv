@@ -2,7 +2,7 @@
 
 function s:set_var(name, value)
     if !exists(a:name)
-        execute "let " . a:name . " = a:value"
+        let {a:name} = a:value
     endif
 endfunction
 
@@ -21,13 +21,7 @@ call s:set_var('g:tsv_tabstop_align', 2)
 " - [ ] vertical index
 
 function! tsv#get_var(name, default)
-    if exists('b:' . a:name)
-        execute "return b:" . a:name
-    elseif exists('g:' . a:name)
-        execute "return g:" . a:name
-    else
-        return a:default
-    endif
+    return get(b:, a:name, get(g:, a:name, a:default))
 endfunction
 
     func! tsv#SetTabs()
@@ -266,8 +260,9 @@ func! s:detect_delim(file)
     let l:sample = map(readfile(a:file, '', 20), 'substitute(v:val, ''"[^"]*"'', "", "g")')
     for l:d in [',', ';', '|']
         let l:count = 0
+        let l:pat = '\V' . l:d
         for l:line in l:sample
-            let l:count += len(split(l:line, '\V' . l:d, 1)) - 1
+            let l:count += len(split(l:line, l:pat, 1)) - 1
         endfor
         if l:count > l:max
             let [l:best, l:max] = [l:d, l:count]

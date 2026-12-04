@@ -15,13 +15,16 @@ augroup tsv
     autocmd BufWinLeave <buffer> call tsv#CloseHeader()
 augroup END
 
-augroup tsv_global
-    autocmd!
-    autocmd WinScrolled,WinResized * if tsv#IsTsv() | call tsv#Refresh() | endif
-    autocmd WinClosed * call tsv#OnWinClosed(str2nr(expand('<amatch>')))
-    autocmd BufEnter * call tsv#CheckHeader()
-    autocmd ColorScheme * call tsv#Highlight()
-augroup END
+if !exists('g:tsv_global_loaded')
+    let g:tsv_global_loaded = 1
+    augroup tsv_global
+        autocmd!
+        autocmd WinScrolled,WinResized * if tsv#IsTsv() | call tsv#Refresh() | endif
+        autocmd WinClosed * call tsv#OnWinClosed(str2nr(expand('<amatch>')))
+        autocmd BufEnter * call tsv#CheckHeader()
+        autocmd ColorScheme * call tsv#Highlight()
+    augroup END
+endif
 
 setlocal noexpandtab
 call tsv#Refresh()
