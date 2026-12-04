@@ -392,6 +392,9 @@ func! tsv#CurrentColumn()
     let l:csv = &filetype ==# 'csv'
     let l:quoted = l:csv ? s:quoted_at(line('.')) : 0
     let l:prefix = strpart(getline('.'), 0, col('.') - 1)
+    if !l:csv
+        return len(substitute(l:prefix, '[^\t]', '', 'g'))
+    endif
     return len(s:split(l:prefix, l:quoted, l:csv)[0]) - 1
 endfunc
 
@@ -400,19 +403,41 @@ func! s:edit_columns(first, last, idx, Fn)
     let l:cur = line('.')
     let l:curfields = []
     let l:quoted = 0
-    for l:lnum in range(1, a:last)
-        let l:line = getline(l:lnum)
+    let l:base = l:csv ? 1 : a:first
+    let l:lines = getline(l:base, a:last)
+    let l:runstart = 0
+    let l:run = []
+    let l:i = 0
+    for l:line in l:lines
+        let l:lnum = l:base + l:i
+        let l:i += 1
         let l:start = l:quoted
         let [l:fields, l:quoted] = s:split(l:line, l:quoted, l:csv)
         if l:start || l:lnum < a:first
+            if !empty(l:run)
+                call setline(l:runstart, l:run)
+                let l:run = []
+            endif
             continue
         endif
         let l:fields = a:Fn(l:fields, a:idx)
-        call setline(l:lnum, join(l:fields, "\t"))
+        let l:new = join(l:fields, "\t")
+        if l:new !=# l:line
+            if empty(l:run)
+                let l:runstart = l:lnum
+            endif
+            call add(l:run, l:new)
+        elseif !empty(l:run)
+            call setline(l:runstart, l:run)
+            let l:run = []
+        endif
         if l:lnum == l:cur
             let l:curfields = l:fields
         endif
     endfor
+    if !empty(l:run)
+        call setline(l:runstart, l:run)
+    endif
     if !empty(l:curfields)
         let l:off = 0
         for l:f in l:curfields[: a:idx - 1]
