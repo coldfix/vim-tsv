@@ -36,7 +36,8 @@ endfunction
         endif
         let l:hdrn = get(b:, 'tsv_header_lines', g:tsv_header_lines)
         let l:sig = join([g:tsv_delim, g:tsv_tabstop_pad, g:tsv_tabstop_align, g:tsv_tabstop_min], "|")
-        let l:key = [line('w0'), line('w$'), b:changedtick, l:hdrn, l:sig]
+        let l:w0 = line('w0')
+        let l:key = [l:w0, line('w$'), b:changedtick, l:hdrn, l:sig]
         if get(w:, 'tsv_tabs_key', []) ==# l:key
             if &l:vartabstop !=# w:tsv_tabs_val
                 let &l:vartabstop = w:tsv_tabs_val
@@ -44,29 +45,32 @@ endfunction
             return
         endif
         let l:counts = []
-        let l:lines = getline(line('w0'), line('w$'))
-        if line('w0') > 1 && get(b:, 'tsv_header_lines', g:tsv_header_lines) > 0
-            let l:lines = getline(1, get(b:, 'tsv_header_lines', g:tsv_header_lines)) + l:lines
+        let l:lines = getline(l:w0, l:key[1])
+        if l:w0 > 1 && l:hdrn > 0
+            let l:lines = getline(1, l:hdrn) + l:lines
         endif
         if !exists('b:tsv_cache') || b:tsv_cache_sig !=# l:sig || len(b:tsv_cache) > 20000
             let b:tsv_cache = {}
             let b:tsv_cache_sig = l:sig
         endif
+        let l:align = max([g:tsv_tabstop_align, 1])
         for l:line in l:lines
             if !has_key(b:tsv_cache, l:line)
                 let l:w = []
                 for l:item in split(l:line, g:tsv_delim, 1)
                     let l:len = strdisplaywidth(l:item) + g:tsv_tabstop_pad
-                    let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
+                    let l:len = ((l:len + l:align - 1) / l:align) * l:align
                     call add(l:w, max([l:len, g:tsv_tabstop_min]))
                 endfor
                 let b:tsv_cache[l:line] = l:w
             endif
             let l:widths = b:tsv_cache[l:line]
-            for l:i in range(len(l:widths))
-                if l:i >= len(l:counts)
-                    call add(l:counts, l:widths[l:i])
-                elseif l:counts[l:i] < l:widths[l:i]
+            let l:n = len(l:widths)
+            if l:n > len(l:counts)
+                call extend(l:counts, repeat([0], l:n - len(l:counts)))
+            endif
+            for l:i in range(l:n)
+                if l:counts[l:i] < l:widths[l:i]
                     let l:counts[l:i] = l:widths[l:i]
                 endif
             endfor
