@@ -11,10 +11,10 @@ function! tsv#get_opt(name)
     return get(b:, l:name, get(g:, l:name, s:defaults[a:name]))
 endfunction
 
-func! s:ComputeColumnWidth(text, pad, align)
-    let l:len = strdisplaywidth(a:text) + a:pad
-    let l:len = (l:len + (a:align - 1)) / a:align * a:align
-    return l:len
+" Padded and aligned display width of each item.
+func! s:ColumnWidths(items, pad, align)
+    let l:add = a:pad + a:align - 1
+    return map(a:items, {_, v -> (strdisplaywidth(v) + l:add) / a:align * a:align})
 endfunction
 
 func! s:ComputeTabStops(lines)
@@ -23,15 +23,14 @@ func! s:ComputeTabStops(lines)
     let l:align = tsv#get_opt('tabstop_align')
     let l:counts = []
     for l:line in a:lines
-        let l:items = split(l:line, l:delim, 1)
-        for l:i in range(len(l:items))
-            let l:len = s:ComputeColumnWidth(l:items[l:i], l:pad, l:align)
-            if l:i >= len(l:counts)
-                call add(l:counts, l:len)
-            elseif l:counts[l:i] < l:len
-                let l:counts[l:i] = l:len
+        let l:widths = s:ColumnWidths(split(l:line, l:delim, 1), l:pad, l:align)
+        let l:n = len(l:counts)
+        for l:i in range(min([l:n, len(l:widths)]))
+            if l:counts[l:i] < l:widths[l:i]
+                let l:counts[l:i] = l:widths[l:i]
             endif
         endfor
+        call extend(l:counts, l:widths[l:n :])
     endfor
     return l:counts
 endfunction
