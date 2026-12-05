@@ -310,21 +310,32 @@ func! s:PadType()
 endfunc
 
 " Add the padding that follows each delimiter of line <lnum>.
-func! s:PadLine(lnum, stops)
+" One prop per cell: wider virtual text is drawn wrongly when scrolled.
+" (prop_add_list() cannot add virtual text, so this is one prop_add per cell.)
+func! s:PadLine(lnum, stops, delim)
     let l:line = getline(a:lnum)
-    let l:delim = tsv#get_opt('delim')
-    let l:items = split(l:line, l:delim, 1)
-    let l:byte = 0
-    for l:i in range(len(l:items) - 1)
-        let l:byte += strlen(l:items[l:i])
-        let l:dlen = strlen(matchstr(l:line, '^\%(' . l:delim . '\)', l:byte))
-        let l:pad = a:stops[l:i] - strdisplaywidth(l:items[l:i] . strpart(l:line, l:byte, l:dlen))
-        let l:byte += l:dlen
-        " One prop per cell: wider virtual text is drawn wrongly when scrolled.
+    let l:prop = {'type': 'tsv_pad', 'text': ' '}
+    let l:start = 0
+    let l:i = 0
+    for l:m in matchstrlist([l:line], a:delim)
+        let l:end = l:m.byteidx + strlen(l:m.text)
+        let l:pad = a:stops[l:i] - strdisplaywidth(strpart(l:line, l:start, l:end - l:start))
         for l:_ in range(l:pad)
-            call prop_add(a:lnum, l:byte + 1, {'type': 'tsv_pad', 'text': ' '})
+            call prop_add(a:lnum, l:end + 1, l:prop)
         endfor
+        let l:start = l:end
+        let l:i += 1
     endfor
+endfunc
+
+" Remove the padding added by the last refresh. Props move with their lines,
+" so the remembered range is only valid if the text did not change since.
+func! s:PadClear()
+    let [l:range, l:tick] = get(b:, 'tsv_pad_last', [[1, line('$')], -1])
+    if l:tick != b:changedtick
+        let l:range = [1, line('$')]
+    endif
+    call prop_remove({'type': 'tsv_pad', 'all': v:true}, l:range[0], min([l:range[1], line('$')]))
 endfunc
 
 " Re-align the visible lines.
@@ -334,13 +345,15 @@ func! tsv#PadRefresh()
         return
     endif
     call s:PadType()
-    call prop_remove({'type': 'tsv_pad', 'all': v:true}, 1, line('$'))
+    call s:PadClear()
     " line('w0') can still change after the props were removed (e.g. with
     " 'scrolloff'), so only query it once, afterwards.
     let l:range = s:VisibleRange()
     let b:tsv_stops = s:ComputeTabStops(s:VisibleLines(l:range))
+    let l:delim = tsv#get_opt('delim')
     for l:lnum in range(l:range[0], l:range[1])
-        call s:PadLine(l:lnum, b:tsv_stops)
+        call s:PadLine(l:lnum, b:tsv_stops, l:delim)
     endfor
+    let b:tsv_pad_last = [l:range, b:changedtick]
     let b:tsv_stops_key = s:StopsKey(l:range)
 endfunc
