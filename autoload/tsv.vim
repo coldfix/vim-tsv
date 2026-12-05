@@ -35,15 +35,203 @@ endfunction
 func! tsv#SetTabs()
     let l:lines = getline(1, line('$'))
     let l:counts = s:ComputeTabStops(l:lines)
+    let b:tsv_stops = l:counts
     let &l:vartabstop = join(l:counts, ",")
 endfunc
 
+func! tsv#HeaderClose(winid=win_getid())
+    let l:popup = getwinvar(a:winid, 'tsv_popup', 0)
+    if l:popup
+        call popup_close(l:popup)
+    endif
+    call setwinvar(a:winid, 'tsv_popup', 0)
+endfunc
+
+" The characters 'listchars' uses for a tab as [first, fill, last], or
+" ['', ' ', ''] when it is not displayed.
+func! s:TabChars()
+    let l:m = &l:list ? matchlist(&l:listchars, 'tab:\(.\)\(.\)\(.\)\?') : []
+    let l:chars = empty(l:m) ? ['', ' ', ''] : [l:m[1], l:m[2], l:m[3]]
+    return l:chars
+endfunc
+
+func! s:TabCells(width, chars)
+    let [l:first, l:fill, l:last] = a:chars
+    if empty(l:first)
+        return repeat([' '], a:width)
+    endif
+    if a:width == 1
+        return [l:first]
+    endif
+    return [l:first] + repeat([l:fill], a:width - 2) + [empty(l:last) ? l:fill : l:last]
+endfunc
+
+func! s:PropType(group)
+    let l:name = 'tsv_hl_' . a:group
+    if empty(prop_type_get(l:name))
+        call prop_type_add(l:name, {'highlight': a:group})
+    endif
+    return l:name
+endfunc
+
+" Split line <lnum> into display cells {'text', 'group', 'end'}: tabs are
+" expanded according to <stops> (drawing a separator in the last cell of each
+" column) and 'group' is the syntax group to highlight the cell with. 'end'
+" marks the last cell of each source character. Stops after the first
+" character that reaches display column <maxcol>.
+func! s:ExpandLine(lnum, stops, maxcol)
+    let l:cells = []
+    let l:col = 0
+    let l:idx = 0
+    let l:stop = 0
+    let l:byte = 0
+    let l:tabchars = s:TabChars()
+    let l:tabgroup = hlexists('Whitespace') ? 'Whitespace' : 'SpecialKey'
+    for l:ch in split(getline(a:lnum), '\zs')
+        let l:group = synIDattr(synID(a:lnum, l:byte + 1, 1), 'name')
+        let l:byte += strlen(l:ch)
+        if l:ch ==# "\t"
+            while l:stop <= l:col
+                let l:stop += a:stops[min([l:idx, len(a:stops) - 1])]
+                let l:idx += 1
+            endwhile
+            let l:texts = s:TabCells(l:stop - l:col, l:tabchars)
+            let l:group = empty(l:tabchars[0]) ? l:group : l:tabgroup
+        else
+            let l:texts = [l:ch]
+        endif
+        for l:text in l:texts
+            call add(l:cells, {'text': l:text, 'group': l:group, 'end': v:false})
+            let l:col += strdisplaywidth(l:text)
+        endfor
+        let l:cells[-1].end = v:true
+        if l:col >= a:maxcol
+            break
+        endif
+    endfor
+    return l:cells
+endfunc
+
+" Drop the cells left of display column <leftcol> and everything after the
+" character reaching <leftcol> + <width>. Popup windows reset their own
+" horizontal scroll, so this has to be done by hand.
+func! s:CropCells(cells, leftcol, width)
+    let l:out = []
+    let l:col = 0
+    for l:cell in a:cells
+        let l:col += strdisplaywidth(l:cell.text)
+        if l:col > a:leftcol
+            call add(l:out, l:cell)
+        endif
+        if l:cell.end && l:col >= a:leftcol + a:width
+            break
+        endif
+    endfor
+    return l:out
+endfunc
+
+" Convert cells to a popup line {'text', 'props'}, padded to <width>. Syntax
+" groups become text properties, merged where adjacent cells share one.
+func! s:CellsToPopupLine(cells, width)
+    let l:out = ''
+    let l:props = []
+    for l:cell in a:cells
+        if !empty(l:cell.group)
+            let l:start = strlen(l:out) + 1
+            let l:len = strlen(l:cell.text)
+            let l:type = s:PropType(l:cell.group)
+            if !empty(l:props) && l:props[-1].type ==# l:type
+                        \ && l:props[-1].col + l:props[-1].length == l:start
+                let l:props[-1].length += l:len
+            else
+                call add(l:props, {'col': l:start, 'length': l:len, 'type': l:type})
+            endif
+        endif
+        let l:out .= l:cell.text
+    endfor
+    let l:out .= repeat(' ', max([0, a:width - strdisplaywidth(l:out)]))
+    return {'text': l:out, 'props': l:props}
+endfunc
+
+" Text of header line <lnum> as shown in the popup, scrolled by <leftcol>.
+func! s:HeaderText(lnum, stops, leftcol, width)
+    let l:cells = s:ExpandLine(a:lnum, a:stops, a:leftcol + a:width)
+    let l:cells = s:CropCells(l:cells, a:leftcol, a:width)
+    return s:CellsToPopupLine(l:cells, a:width)
+endfunc
+
+" ' <mode><what>=<val>' for a highlight argument, or '' if there is no color.
+func! s:ColorAttr(mode, what, val)
+    if empty(a:val) || a:val =~# '^-'
+        return ''
+    endif
+    return ' ' . a:mode . a:what . '=' . a:val
+endfunc
+
+func! tsv#DefineHighlight()
+    let l:attrs = ' term=underline cterm=underline gui=underline'
+    let l:normal = hlID('Normal')
+    for l:what in ['fg', 'bg']
+        let l:attrs .= s:ColorAttr('cterm', l:what, synIDattr(l:normal, l:what, 'cterm'))
+        let l:attrs .= s:ColorAttr('gui', l:what, synIDattr(l:normal, l:what . '#', 'gui'))
+    endfor
+    execute 'highlight default TsvHeader' . l:attrs
+endfunc
+
+" Whether the header of <num> lines is hidden: the text it would cover is
+" already visible at the top of the window, or there is no such text.
+func! s:HeaderHidden(num)
+    return line('w0') <= a:num || line('$') < a:num
+endfunc
+
+func! s:PopupOptions(info, num)
+    let l:width = a:info.width - a:info.textoff
+    return {
+        \ 'line': a:info.winrow,
+        \ 'col': a:info.wincol + a:info.textoff,
+        \ 'minwidth': l:width,
+        \ 'maxwidth': l:width,
+        \ 'minheight': a:num,
+        \ 'maxheight': a:num,
+        \ 'pos': 'topleft',
+        \ 'wrap': v:false,
+        \ 'scrollbar': v:false,
+        \ 'highlight': 'TsvHeader',
+        \ 'zindex': 50,
+        \ }
+endfunc
+
+" Show/refresh the header popup for the current window.
+func! tsv#RefreshHeader()
+    if &filetype !=# 'tsv' || !exists('b:tsv_header_num')
+        call tsv#HeaderClose()
+        return
+    endif
+    let l:num = b:tsv_header_num
+    if s:HeaderHidden(l:num)
+        call tsv#HeaderClose()
+        return
+    endif
+    let l:opts = s:PopupOptions(getwininfo(win_getid())[0], l:num)
+    let l:popup = get(w:, 'tsv_popup', 0)
+    if l:popup && empty(popup_getpos(l:popup))
+        let l:popup = 0
+    endif
+    let l:leftcol = winsaveview().leftcol
+    let l:stops = get(b:, 'tsv_stops', [])
+    if empty(l:stops)
+        let l:stops = [&l:tabstop]
+    endif
+    let l:text = map(range(1, l:num), {_, v -> s:HeaderText(v, l:stops, l:leftcol, l:opts.minwidth)})
+    if l:popup
+        call popup_move(l:popup, l:opts)
+        call popup_settext(l:popup, l:text)
+    else
+        let w:tsv_popup = popup_create(l:text, l:opts)
+    endif
+endfunc
+
 func! tsv#Header(num=1)
-    noautocmd exe "above " . a:num . " split"
-    setl scrollopt=hor scrollbind cursorbind nowrap
-    " noautocmd 1
-    let &l:stl="%#Normal#" . repeat("_", winwidth(0))
-    noautocmd wincmd p
-    setl scrollopt=hor scrollbind cursorbind nowrap
-    call feedkeys("")
+    let b:tsv_header_num = a:num
+    call tsv#RefreshHeader()
 endfunc

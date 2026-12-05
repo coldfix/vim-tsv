@@ -9,16 +9,12 @@ setlocal listchars=tab:·\ \|
 
 augroup tsv
     autocmd! * <buffer>
-    autocmd FileType tsv call tsv#SetTabs()
-    autocmd BufEnter <buffer> call tsv#SetTabs()
-    autocmd BufRead <buffer> call tsv#SetTabs()
-    autocmd TextChanged <buffer> call tsv#SetTabs()
-    autocmd TextChangedI <buffer> call tsv#SetTabs()
+    autocmd BufEnter,TextChanged,TextChangedI <buffer> call tsv#SetTabs()
+    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResized,VimResume <buffer> call tsv#RefreshHeader()
+    autocmd BufLeave,BufWinLeave <buffer> call tsv#HeaderClose()
 augroup END
 
+call tsv#SetTabs()
+
 setlocal noexpandtab
-if exists("b:tsv_header_lines")
-    call tsv#Header(b:tsv_header_lines)
-else
-    call tsv#Header(1)
-endif
+call tsv#Header(get(b:, 'tsv_header_lines', 1))
