@@ -17,4 +17,4 @@ augroup END
 call tsv#SetTabs()
 
 setlocal noexpandtab
-call tsv#Header(get(b:, 'tsv_header_lines', 1))
+call tsv#RefreshHeader()

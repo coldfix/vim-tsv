@@ -3,6 +3,7 @@ let s:defaults = {
 \   'delim': '\t',
 \   'tabstop_pad': 3,
 \   'tabstop_align': 2,
+\   'header_lines': 1,
 \ }
 
 " Option value: b:tsv_<name>, else g:tsv_<name>, else the default.
@@ -65,14 +66,14 @@ endfunc
 " Header lines plus the visible lines.
 func! s:VisibleLines(range)
     let [l:first, l:last] = a:range
-    let l:header = min([get(b:, 'tsv_header_num', 0), l:first - 1])
+    let l:header = min([tsv#get_opt('header_lines'), l:first - 1])
     return getline(1, l:header) + getline(l:first, l:last)
 endfunc
 
 " Everything the stops (and padding) depend on. Includes the window because
 " text properties and 'vartabstop' belong to the view of the last refresh.
 func! s:StopsKey(range)
-    return [win_getid(), b:changedtick, a:range, get(b:, 'tsv_header_num', 0),
+    return [win_getid(), b:changedtick, a:range, tsv#get_opt('header_lines'),
                 \ tsv#get_opt('delim'), tsv#get_opt('tabstop_pad'), tsv#get_opt('tabstop_align')]
 endfunc
 
@@ -283,11 +284,11 @@ endfunc
 
 " Show/refresh the header popup for the current window.
 func! tsv#RefreshHeader()
-    if index(['tsv', 'csv'], &filetype) < 0 || !exists('b:tsv_header_num')
+    if index(['tsv', 'csv'], &filetype) < 0 || tsv#get_opt('header_lines') <= 0
         call tsv#HeaderClose()
         return
     endif
-    let l:num = b:tsv_header_num
+    let l:num = tsv#get_opt('header_lines')
     if s:HeaderHidden(l:num)
         call tsv#HeaderClose()
         return
@@ -320,11 +321,6 @@ func! tsv#RefreshHeader()
         let l:key[-1] = w:tsv_popup
     endif
     let w:tsv_header_key = l:key
-endfunc
-
-func! tsv#Header(num=1)
-    let b:tsv_header_num = a:num
-    call tsv#RefreshHeader()
 endfunc
 
 " CSV: columns are aligned with virtual text instead of tab stops, so the

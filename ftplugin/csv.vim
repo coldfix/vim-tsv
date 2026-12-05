@@ -17,4 +17,4 @@ augroup tsv
 augroup END
 
 call tsv#PadRefresh()
-call tsv#Header(get(b:, 'tsv_header_lines', 1))
+call tsv#RefreshHeader()
