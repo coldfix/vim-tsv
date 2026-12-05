@@ -10,7 +10,7 @@ setlocal listchars=tab:·\ \|
 augroup tsv
     autocmd! * <buffer>
     autocmd BufEnter,TextChanged,TextChangedI <buffer> call tsv#SetTabs()
-    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResized,VimResume <buffer> call tsv#RefreshHeader()
+    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResume <buffer> call tsv#RefreshHeader()
     autocmd BufLeave,BufWinLeave <buffer> call tsv#HeaderClose()
 augroup END
 

@@ -51,13 +51,34 @@ func! s:VisibleLines(range)
     return getline(1, l:header) + getline(l:first, l:last)
 endfunc
 
+" Everything the stops (and padding) depend on. Includes the window because
+" text properties and 'vartabstop' belong to the view of the last refresh.
+func! s:StopsKey(range)
+    return [win_getid(), b:changedtick, a:range, get(b:, 'tsv_header_num', 0),
+                \ tsv#get_opt('delim'), tsv#get_opt('tabstop_pad'), tsv#get_opt('tabstop_align')]
+endfunc
+
+" Whether the stops were already computed for <key>.
+func! s:StopsCurrent(key)
+    return get(b:, 'tsv_stops_key', []) ==# a:key
+endfunc
+
 func! tsv#SetTabs()
-    let l:counts = s:ComputeTabStops(s:VisibleLines(s:VisibleRange()))
+    let l:range = s:VisibleRange()
+    if s:StopsCurrent(s:StopsKey(l:range))
+        return
+    endif
+    let l:counts = s:ComputeTabStops(s:VisibleLines(l:range))
     let b:tsv_stops = l:counts
-    let &l:vartabstop = join(l:counts, ",")
+    let l:value = join(l:counts, ",")
+    if &l:vartabstop !=# l:value
+        let &l:vartabstop = l:value
+    endif
+    let b:tsv_stops_key = s:StopsKey(l:range)
 endfunc
 
 func! tsv#HeaderClose(winid=win_getid())
+    call setwinvar(a:winid, 'tsv_header_key', [])
     let l:popup = getwinvar(a:winid, 'tsv_popup', 0)
     if l:popup
         call popup_close(l:popup)
@@ -252,13 +273,20 @@ func! tsv#RefreshHeader()
     if empty(l:stops)
         let l:stops = [&l:tabstop]
     endif
+    let l:key = [b:changedtick, l:num, l:opts, l:leftcol, l:stops, &l:list, &l:listchars,
+                \ &l:tabstop, tsv#get_opt('delim'), l:popup]
+    if get(w:, 'tsv_header_key', []) ==# l:key
+        return
+    endif
     let l:text = map(range(1, l:num), {_, v -> s:HeaderText(v, l:stops, l:leftcol, l:opts.minwidth)})
     if l:popup
         call popup_move(l:popup, l:opts)
         call popup_settext(l:popup, l:text)
     else
         let w:tsv_popup = popup_create(l:text, l:opts)
+        let l:key[-1] = w:tsv_popup
     endif
+    let w:tsv_header_key = l:key
 endfunc
 
 func! tsv#Header(num=1)
@@ -302,6 +330,10 @@ endfunc
 
 " Re-align the visible lines.
 func! tsv#PadRefresh()
+    let l:key = s:StopsKey(s:VisibleRange())
+    if s:StopsCurrent(l:key)
+        return
+    endif
     call s:PadType()
     call prop_remove({'type': 'tsv_pad', 'all': v:true}, 1, line('$'))
     " line('w0') can still change after the props were removed (e.g. with
@@ -311,4 +343,5 @@ func! tsv#PadRefresh()
     for l:lnum in range(l:range[0], l:range[1])
         call s:PadLine(l:lnum, b:tsv_stops)
     endfor
+    let b:tsv_stops_key = s:StopsKey(l:range)
 endfunc
