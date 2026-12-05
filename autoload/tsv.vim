@@ -36,9 +36,23 @@ func! s:ComputeTabStops(lines)
     return l:counts
 endfunction
 
+" First and last line visible in the current window. line('w$') is not valid
+" before the first redraw (and can be below line('w0') while scrolling), so
+" the window height is used instead.
+func! s:VisibleRange()
+    let l:first = line('w0')
+    return [l:first, min([l:first + winheight(0) - 1, line('$')])]
+endfunc
+
+" Header lines plus the visible lines.
+func! s:VisibleLines(range)
+    let [l:first, l:last] = a:range
+    let l:header = min([get(b:, 'tsv_header_num', 0), l:first - 1])
+    return getline(1, l:header) + getline(l:first, l:last)
+endfunc
+
 func! tsv#SetTabs()
-    let l:lines = getline(1, line('$'))
-    let l:counts = s:ComputeTabStops(l:lines)
+    let l:counts = s:ComputeTabStops(s:VisibleLines(s:VisibleRange()))
     let b:tsv_stops = l:counts
     let &l:vartabstop = join(l:counts, ",")
 endfunc
@@ -78,6 +92,17 @@ func! s:PropType(group)
     return l:name
 endfunc
 
+" Cells and syntax group for a tab of <width> columns.
+func! s:TabFill(ch, width, group, tabchars)
+    let l:tabgroup = hlexists('Whitespace') ? 'Whitespace' : 'SpecialKey'
+    return [s:TabCells(a:width, a:tabchars), empty(a:tabchars[0]) ? a:group : l:tabgroup]
+endfunc
+
+" Cells and syntax group for a delimiter padded to <width> columns.
+func! s:CsvFill(ch, width, group, tabchars)
+    return [[a:ch] + repeat([' '], a:width - 1), a:group]
+endfunc
+
 " Split line <lnum> into display cells {'text', 'group', 'end'}: tabs are
 " expanded according to <stops> (drawing a separator in the last cell of each
 " column) and 'group' is the syntax group to highlight the cell with. 'end'
@@ -90,17 +115,18 @@ func! s:ExpandLine(lnum, stops, maxcol)
     let l:stop = 0
     let l:byte = 0
     let l:tabchars = s:TabChars()
-    let l:tabgroup = hlexists('Whitespace') ? 'Whitespace' : 'SpecialKey'
+    let l:csv = &filetype ==# 'csv'
+    let l:sep = l:csv ? tsv#get_opt('delim') : '\t'
+    let l:Fill = function(l:csv ? 's:CsvFill' : 's:TabFill')
     for l:ch in split(getline(a:lnum), '\zs')
         let l:group = synIDattr(synID(a:lnum, l:byte + 1, 1), 'name')
         let l:byte += strlen(l:ch)
-        if l:ch ==# "\t"
+        if l:ch =~# l:sep
             while l:stop <= l:col
                 let l:stop += a:stops[min([l:idx, len(a:stops) - 1])]
                 let l:idx += 1
             endwhile
-            let l:texts = s:TabCells(l:stop - l:col, l:tabchars)
-            let l:group = empty(l:tabchars[0]) ? l:group : l:tabgroup
+            let [l:texts, l:group] = l:Fill(l:ch, l:stop - l:col, l:group, l:tabchars)
         else
             let l:texts = [l:ch]
         endif
@@ -207,7 +233,7 @@ endfunc
 
 " Show/refresh the header popup for the current window.
 func! tsv#RefreshHeader()
-    if &filetype !=# 'tsv' || !exists('b:tsv_header_num')
+    if index(['tsv', 'csv'], &filetype) < 0 || !exists('b:tsv_header_num')
         call tsv#HeaderClose()
         return
     endif
@@ -238,4 +264,51 @@ endfunc
 func! tsv#Header(num=1)
     let b:tsv_header_num = a:num
     call tsv#RefreshHeader()
+endfunc
+
+" CSV: columns are aligned with virtual text instead of tab stops, so the
+" file itself is never modified.
+
+" ',' or ';', whichever is more frequent in the first lines.
+func! tsv#DetectDelim()
+    let l:text = join(getline(1, 100), "\n")
+    let l:commas = count(l:text, ',')
+    return count(l:text, ';') > l:commas ? ';' : ','
+endfunc
+
+func! s:PadType()
+    if empty(prop_type_get('tsv_pad'))
+        call prop_type_add('tsv_pad', {})
+    endif
+endfunc
+
+" Add the padding that follows each delimiter of line <lnum>.
+func! s:PadLine(lnum, stops)
+    let l:line = getline(a:lnum)
+    let l:delim = tsv#get_opt('delim')
+    let l:items = split(l:line, l:delim, 1)
+    let l:byte = 0
+    for l:i in range(len(l:items) - 1)
+        let l:byte += strlen(l:items[l:i])
+        let l:dlen = strlen(matchstr(l:line, '^\%(' . l:delim . '\)', l:byte))
+        let l:pad = a:stops[l:i] - strdisplaywidth(l:items[l:i] . strpart(l:line, l:byte, l:dlen))
+        let l:byte += l:dlen
+        " One prop per cell: wider virtual text is drawn wrongly when scrolled.
+        for l:_ in range(l:pad)
+            call prop_add(a:lnum, l:byte + 1, {'type': 'tsv_pad', 'text': ' '})
+        endfor
+    endfor
+endfunc
+
+" Re-align the visible lines.
+func! tsv#PadRefresh()
+    call s:PadType()
+    call prop_remove({'type': 'tsv_pad', 'all': v:true}, 1, line('$'))
+    " line('w0') can still change after the props were removed (e.g. with
+    " 'scrolloff'), so only query it once, afterwards.
+    let l:range = s:VisibleRange()
+    let b:tsv_stops = s:ComputeTabStops(s:VisibleLines(l:range))
+    for l:lnum in range(l:range[0], l:range[1])
+        call s:PadLine(l:lnum, b:tsv_stops)
+    endfor
 endfunc
