@@ -64,3 +64,9 @@ because the per-line column-max merge in `ComputeTabStops` ran in legacy
 script. Moving it to the Vim9 `s:MergeMax` `:def` cut a scroll step from
 20.6 ms to 9.1 ms (with `:profile` overhead; 200 steps, 120×50 window).
 Rerun: `TSV_BENCH_FILE=../example/long.tsv test/bench.sh 0 200`.
+
+Scrolling by one line still re-split and re-measured all ~48 visible lines.
+`s:LineWidths` now caches the width list per line text (reset when
+delim/tabstop_pad/tabstop_align change or after 500 entries), so only newly
+visible lines are computed: 9.3 ms -> 2.2 ms per step. Generated files
+(20000 × 12) are unchanged within noise (tsv ctrl-e 0.4-0.9 ms, csv 3-4 ms).

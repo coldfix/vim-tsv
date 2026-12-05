@@ -28,14 +28,28 @@ def s:MergeMax(counts: list<number>, widths: list<number>)
     extend(counts, widths[n : ])
 enddef
 
+" Column widths per line text, valid for the options in s:cache_opts.
+let s:cache = {}
+let s:cache_opts = []
+
+" Widths of <line>, cached. The cache is dropped when the options differ or
+" when it grows too large.
+func! s:LineWidths(line, opts)
+    if s:cache_opts !=# a:opts || len(s:cache) > 500
+        let s:cache = {}
+        let s:cache_opts = a:opts
+    endif
+    if !has_key(s:cache, a:line)
+        let s:cache[a:line] = s:ColumnWidths(split(a:line, a:opts[0], 1), a:opts[1], a:opts[2])
+    endif
+    return s:cache[a:line]
+endfunc
+
 func! s:ComputeTabStops(lines)
-    let l:delim = tsv#get_opt('delim')
-    let l:pad = tsv#get_opt('tabstop_pad')
-    let l:align = tsv#get_opt('tabstop_align')
+    let l:opts = [tsv#get_opt('delim'), tsv#get_opt('tabstop_pad'), tsv#get_opt('tabstop_align')]
     let l:counts = []
     for l:line in a:lines
-        let l:widths = s:ColumnWidths(split(l:line, l:delim, 1), l:pad, l:align)
-        call s:MergeMax(l:counts, l:widths)
+        call s:MergeMax(l:counts, s:LineWidths(l:line, l:opts))
     endfor
     return l:counts
 endfunction
