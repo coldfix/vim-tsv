@@ -4,10 +4,10 @@ let &runtimepath = fnamemodify(expand('<sfile>:p'), ':h:h') . ',' . &runtimepath
 filetype plugin on
 
 func s:Stops(lines, pad, align, ...)
-    let g:tsv_tabstop_pad = a:pad
-    let g:tsv_tabstop_align = a:align
-    let g:tsv_delim = a:0 ? a:1 : '\t'
     enew!
+    let b:tsv_tabstop_pad = a:pad
+    let b:tsv_tabstop_align = a:align
+    let b:tsv_delim = a:0 ? a:1 : '\t'
     call setline(1, a:lines)
     call tsv#SetTabs()
     return &l:vartabstop
