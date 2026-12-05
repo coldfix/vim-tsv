@@ -17,6 +17,17 @@ func! s:ColumnWidths(items, pad, align)
     return map(a:items, {_, v -> (strdisplaywidth(v) + l:add) / a:align * a:align})
 endfunction
 
+" Column-wise maximum of widths into counts (extended if widths is longer).
+def s:MergeMax(counts: list<number>, widths: list<number>)
+    var n = len(counts)
+    for i in range(min([n, len(widths)]))
+        if counts[i] < widths[i]
+            counts[i] = widths[i]
+        endif
+    endfor
+    extend(counts, widths[n : ])
+enddef
+
 func! s:ComputeTabStops(lines)
     let l:delim = tsv#get_opt('delim')
     let l:pad = tsv#get_opt('tabstop_pad')
@@ -24,13 +35,7 @@ func! s:ComputeTabStops(lines)
     let l:counts = []
     for l:line in a:lines
         let l:widths = s:ColumnWidths(split(l:line, l:delim, 1), l:pad, l:align)
-        let l:n = len(l:counts)
-        for l:i in range(min([l:n, len(l:widths)]))
-            if l:counts[l:i] < l:widths[l:i]
-                let l:counts[l:i] = l:widths[l:i]
-            endif
-        endfor
-        call extend(l:counts, l:widths[l:n :])
+        call s:MergeMax(l:counts, l:widths)
     endfor
     return l:counts
 endfunction

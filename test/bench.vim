@@ -13,6 +13,12 @@ let s:out = []
 
 func s:Setup()
     enew!
+    if $TSV_BENCH_FILE !=# ''
+        call setline(1, readfile($TSV_BENCH_FILE))
+        execute 'setfiletype ' . s:ft
+        redraw
+        return
+    endif
     let l:lines = []
     for l:i in range(str2nr($TSV_BENCH_LINES))
         call add(l:lines, join(map(range(12), {_, c -> 'r' . l:i . 'c' . c}), s:sep))
@@ -34,6 +40,10 @@ func s:Time(name, Fn)
 endfunc
 
 func s:Scenarios()
+    if $TSV_BENCH_FILE !=# ''
+        call s:Time('scroll down (winrestview)', {i -> execute('call winrestview({"topline": 1 + i * 2, "lnum": 1 + i * 2}) | redraw | doautocmd WinScrolled')})
+        return
+    endif
     call s:Time('scroll down (ctrl-e)', {i -> execute('execute "normal! \<C-e>" | doautocmd WinScrolled')})
     call s:Time('jump far', {i -> execute('execute "normal! " . (1 + (i * 197) % 19000) . "G" | doautocmd WinScrolled')})
     call s:Time('horizontal scroll', {i -> execute('execute "normal! 5zl" | doautocmd WinScrolled')})

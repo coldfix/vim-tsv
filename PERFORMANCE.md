@@ -56,3 +56,11 @@ Profile (self time, ~400 events): `PadLine` 1.78 s (csv), `ComputeTabStops`
 - Incremental padding (only pad newly visible lines when stops are unchanged).
 - Compare results from `bench.sh 200000 20` to see how buffer-size dependent
   costs scale.
+
+## Wide files
+
+`example/long.tsv` (507 lines × 228 columns): vertical scrolling was laggy
+because the per-line column-max merge in `ComputeTabStops` ran in legacy
+script. Moving it to the Vim9 `s:MergeMax` `:def` cut a scroll step from
+20.6 ms to 9.1 ms (with `:profile` overhead; 200 steps, 120×50 window).
+Rerun: `TSV_BENCH_FILE=../example/long.tsv test/bench.sh 0 200`.
