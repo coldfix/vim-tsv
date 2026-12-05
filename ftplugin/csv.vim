@@ -20,3 +20,4 @@ call dsv#csv#PadRefresh()
 call dsv#csv#RefreshHeader()
 
 call dsv#cycle#Map()
+call dsv#edit#Map()

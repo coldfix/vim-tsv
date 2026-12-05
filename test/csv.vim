@@ -93,4 +93,23 @@ func s:Test_tab_cycles_columns()
     call assert_equal(6, col('.'))
 endfunc
 
+func s:Test_column_edits()
+    call s:Setup(['a;b;c', 'd;e;f'])
+    normal! gg0
+    call feedkeys("\<Tab>\<C-k>d", "x")
+    call assert_equal(['a;c', 'd;f'], getline(1, 2))
+    call feedkeys("\<C-k>i", "x")
+    call assert_equal(['a;;c', 'd;;f'], getline(1, 2))
+    call assert_equal(3, col('.'))
+    call feedkeys("\<C-k>\<Right>", "x")
+    call assert_equal(['a;c;', 'd;f;'], getline(1, 2))
+    call s:Setup(['a;b;c'])
+    normal! $
+    call feedkeys("\<C-k>\<Left>", "x")
+    call assert_equal(['a;c;b'], getline(1, 1))
+    call assert_equal(3, col('.'))
+    call feedkeys("\<C-k>a", "x")
+    call assert_equal(['a;c;;b'], getline(1, 1))
+endfunc
+
 execute "source " . fnamemodify(expand("<sfile>:p"), ":h") . "/harness.vim"

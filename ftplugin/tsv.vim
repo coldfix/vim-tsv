@@ -20,3 +20,4 @@ setlocal noexpandtab
 call dsv#tsv#RefreshHeader()
 
 call dsv#cycle#Map()
+call dsv#edit#Map()
