@@ -2,7 +2,7 @@
 set nocompatible encoding=utf-8
 let &runtimepath = fnamemodify(expand('<sfile>:p'), ':h:h') . ',' . &runtimepath
 filetype plugin on
-runtime plugin/tsv.vim
+runtime plugin/dsv.vim
 set lines=30 columns=60
 
 func s:Setup(lines)
@@ -18,12 +18,12 @@ endfunc
 
 func s:Test_detects_semicolon()
     call s:Setup(['a;b,c;d', 'e;f'])
-    call assert_equal(';', b:tsv_delim)
+    call assert_equal(';', b:dsv_delim)
 endfunc
 
 func s:Test_detects_comma()
     call s:Setup(['a,b', 'cc,d'])
-    call assert_equal(',', b:tsv_delim)
+    call assert_equal(',', b:dsv_delim)
 endfunc
 
 func s:Test_pads_after_delimiter()
@@ -48,8 +48,8 @@ endfunc
 func s:Test_header_shown_when_scrolled()
     call s:Setup(['h1;h2'] + map(range(60), {_, i -> 'abcd;' . i}))
     normal! 40Gzt
-    call tsv#RefreshHeader()
-    call assert_match('^h1;     h2', getbufline(winbufnr(w:tsv_popup), 1)[0])
+    call dsv#csv#RefreshHeader()
+    call assert_match('^h1;     h2', getbufline(winbufnr(w:dsv_popup), 1)[0])
 endfunc
 
 " w0/w$ are transient after scrolling past the end: only lines that were
@@ -59,7 +59,7 @@ func s:Test_scrolled_past_end()
     call s:Setup(map(range(98), {_, i -> 'a;b'}) + ['abcdefghijklmnopqrstuvwxyz;b', 'a;b'])
     normal! G
     execute "normal! \<PageDown>"
-    call tsv#PadRefresh()
+    call dsv#csv#PadRefresh()
     call assert_equal([], v:errors)
     set scrolloff&
 endfunc
@@ -73,11 +73,11 @@ func s:Test_scroll_matches_full_pad()
     call s:Setup(map(range(100), {_, i -> 'abcd;' . i}))
     for l:key in ["\<C-e>", "\<C-e>\<C-e>\<C-e>", "\<C-y>", "20\<C-e>"]
         execute "normal! " . l:key
-        call tsv#PadRefresh()
+        call dsv#csv#PadRefresh()
         let l:inc = s:AllProps()
-        call prop_remove({'type': 'tsv_pad', 'all': v:true}, 1, line('$'))
-        unlet b:tsv_stops_key b:tsv_pad_last
-        call tsv#PadRefresh()
+        call prop_remove({'type': 'dsv_pad', 'all': v:true}, 1, line('$'))
+        unlet b:dsv_stops_key b:dsv_pad_last
+        call dsv#csv#PadRefresh()
         call assert_equal(s:AllProps(), l:inc)
     endfor
 endfunc

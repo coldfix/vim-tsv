@@ -1,20 +1,20 @@
-if exists("b:tsv_loaded")
+if exists("b:dsv_loaded")
    finish
 endif
-let b:tsv_loaded = 1
+let b:dsv_loaded = 1
 
 setlocal nowrap
 setlocal list
 setlocal listchars=tab:·\ \|
 
-augroup tsv
+augroup dsv
     autocmd! * <buffer>
-    autocmd BufEnter,TextChanged,TextChangedI <buffer> call tsv#SetTabs()
-    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResume <buffer> call tsv#RefreshHeader()
-    autocmd BufLeave,BufWinLeave <buffer> call tsv#HeaderClose()
+    autocmd BufEnter,TextChanged,TextChangedI <buffer> call dsv#tsv#SetTabs()
+    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResume <buffer> call dsv#tsv#RefreshHeader()
+    autocmd BufLeave,BufWinLeave <buffer> call dsv#header#Close()
 augroup END
 
-call tsv#SetTabs()
+call dsv#tsv#SetTabs()
 
 setlocal noexpandtab
-call tsv#RefreshHeader()
+call dsv#tsv#RefreshHeader()

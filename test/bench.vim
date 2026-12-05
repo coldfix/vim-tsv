@@ -2,7 +2,7 @@
 set nocompatible encoding=utf-8
 let &runtimepath = fnamemodify(expand('<sfile>:p'), ':h:h') . ',' . &runtimepath
 filetype plugin on
-runtime plugin/tsv.vim
+runtime plugin/dsv.vim
 syntax on
 set lines=50 columns=120 scrolloff=0
 
@@ -24,7 +24,7 @@ func s:Setup()
         call add(l:lines, join(map(range(12), {_, c -> 'r' . l:i . 'c' . c}), s:sep))
     endfor
     call setline(1, l:lines)
-    let b:tsv_header_lines = 1
+    let b:dsv_header_lines = 1
     execute 'setfiletype ' . s:ft
     redraw
 endfunc

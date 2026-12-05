@@ -5,18 +5,18 @@ filetype plugin on
 
 func s:Stops(lines, pad, align, ...)
     enew!
-    let b:tsv_tabstop_pad = a:pad
-    let b:tsv_tabstop_align = a:align
-    let b:tsv_delim = a:0 ? a:1 : '\t'
+    let b:dsv_tabstop_pad = a:pad
+    let b:dsv_tabstop_align = a:align
+    let b:dsv_delim = a:0 ? a:1 : '\t'
     call setline(1, a:lines)
-    call tsv#SetTabs()
+    call dsv#tsv#SetTabs()
     return &l:vartabstop
 endfunc
 
 func s:Reset()
-    let g:tsv_tabstop_pad = 3
-    let g:tsv_tabstop_align = 2
-    let g:tsv_delim = '\t'
+    let g:dsv_tabstop_pad = 3
+    let g:dsv_tabstop_align = 2
+    let g:dsv_delim = '\t'
 endfunc
 
 let s:rows = ["abcd\tx\thello", "a\t\thi"]

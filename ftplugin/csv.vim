@@ -1,20 +1,20 @@
-if exists("b:tsv_loaded")
+if exists("b:dsv_loaded")
    finish
 endif
-let b:tsv_loaded = 1
+let b:dsv_loaded = 1
 
 setlocal nowrap
 
-if !exists('b:tsv_delim') && !exists('g:tsv_delim')
-    let b:tsv_delim = tsv#DetectDelim()
+if !exists('b:dsv_delim') && !exists('g:dsv_delim')
+    let b:dsv_delim = dsv#csv#DetectDelim()
 endif
 
-augroup tsv
+augroup dsv
     autocmd! * <buffer>
-    autocmd BufEnter,WinEnter,TextChanged,TextChangedI <buffer> call tsv#PadRefresh()
-    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResume <buffer> call tsv#RefreshHeader()
-    autocmd BufLeave,BufWinLeave <buffer> call tsv#HeaderClose()
+    autocmd BufEnter,WinEnter,TextChanged,TextChangedI <buffer> call dsv#csv#PadRefresh()
+    autocmd BufEnter,WinEnter,TextChanged,TextChangedI,VimResume <buffer> call dsv#csv#RefreshHeader()
+    autocmd BufLeave,BufWinLeave <buffer> call dsv#header#Close()
 augroup END
 
-call tsv#PadRefresh()
-call tsv#RefreshHeader()
+call dsv#csv#PadRefresh()
+call dsv#csv#RefreshHeader()
