@@ -136,6 +136,35 @@ func! s:header_alive(h)
     return has('nvim') ? nvim_win_is_valid(a:h) : !empty(popup_getpos(a:h))
 endfunc
 
+" Vim resets the horizontal scroll of a popup on redraw, so the visible part
+" of the header is rendered to text here instead of scrolling the popup.
+func! s:header_text(num, leftcol)
+    let l:ts = map(split(&l:vartabstop, ','), 'str2nr(v:val)') + [&l:tabstop]
+    let l:nw = &l:number ? max([&l:numberwidth, len(line('$')) + 1]) : 0
+    let l:tc = split(matchstr(&listchars, 'tab:\zs[^,]*'), '\zs')
+    let l:res = []
+    for l:line in getline(1, a:num)
+        let l:out = ''
+        let l:stop = 0
+        let l:fields = split(l:line, "\t", 1)
+        for l:i in range(len(l:fields))
+            let l:out .= l:fields[l:i]
+            let l:stop += get(l:ts, l:i, l:ts[-1])
+            let l:n = max([l:stop - strdisplaywidth(l:out), 1])
+            if l:i == len(l:fields) - 1 || !&l:list || len(l:tc) < 2
+                let l:out .= repeat(' ', l:n)
+            else
+                let l:out .= l:tc[0] . repeat(l:tc[1], l:n - 1)
+                if len(l:tc) > 2
+                    let l:out = strcharpart(l:out, 0, strchars(l:out) - 1) . l:tc[2]
+                endif
+            endif
+        endfor
+        call add(l:res, repeat(' ', l:nw) . strcharpart(l:out, a:leftcol))
+    endfor
+    return l:res
+endfunc
+
 func! tsv#Header()
     if !tsv#IsTsv() || (!has('nvim') && win_gettype() ==# 'popup')
         return
@@ -152,7 +181,7 @@ func! tsv#Header()
     let l:h = get(w:, 'tsv_header', 0)
     let l:alive = l:h && s:header_alive(l:h)
     let l:geom = [win_screenpos(0), l:width, l:num, bufnr('%')]
-    let l:view = [winsaveview().leftcol, &l:list, &l:number, &l:numberwidth]
+    let l:view = [winsaveview().leftcol, &l:list, &l:number, &l:numberwidth, &l:vartabstop, b:changedtick]
     if l:alive && get(w:, 'tsv_hgeom', []) ==# l:geom && get(w:, 'tsv_hview', []) ==# l:view
         return
     endif
@@ -183,7 +212,7 @@ func! tsv#Header()
             if l:alive
                 call popup_setoptions(l:h, l:opts)
             else
-                let l:h = popup_create(bufnr('%'), l:opts)
+                let l:h = popup_create(s:header_text(l:num, l:view[0]), l:opts)
                 let w:tsv_header = l:h
             endif
         endif
@@ -191,10 +220,14 @@ func! tsv#Header()
         let w:tsv_hview = []
     endif
     if get(w:, 'tsv_hview', []) !=# l:view
-        call setwinvar(l:h, '&list', l:view[1])
-        call setwinvar(l:h, '&number', l:view[2])
-        call setwinvar(l:h, '&numberwidth', l:view[3])
-        call win_execute(l:h, 'call winrestview({"topline": 1, "lnum": 1, "leftcol": ' . l:view[0] . '})')
+        if has('nvim')
+            call setwinvar(l:h, '&list', l:view[1])
+            call setwinvar(l:h, '&number', l:view[2])
+            call setwinvar(l:h, '&numberwidth', l:view[3])
+            call win_execute(l:h, 'call winrestview({"topline": 1, "lnum": 1, "leftcol": ' . l:view[0] . '})')
+        else
+            call popup_settext(l:h, s:header_text(l:num, l:view[0]))
+        endif
         let w:tsv_hview = l:view
     endif
 endfunc
