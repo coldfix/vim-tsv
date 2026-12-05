@@ -7,32 +7,9 @@ function s:set_var(name, value)
 endfunction
 
 call s:set_var('g:tsv_delim', '\t')
-call s:set_var('g:tsv_header_lines', 1)
 call s:set_var('g:tsv_tabstop_min', 4)
 call s:set_var('g:tsv_tabstop_pad', 3)
 call s:set_var('g:tsv_tabstop_align', 2)
-
-" TODO:
-" - [ ] delete column(s): d[n]c
-" - [ ] cycle column <Tab>/<S-Tab>
-" - [ ] cycle rows <Enter>/<S-Enter>
-" - [ ] show header -> csv.vim
-" - [ ] auto-close header (BufWinLeave?)
-" - [ ] add variables to selectively enable autocommands
-" - [ ] how to handle CSV? -> BufReadCmd,FileReadCmd,BufWriteCmd,FileWriteCmd
-" - [ ] auto determine initial Delim
-" - [ ] compute tabstops only on viewed range (line('w0'), line('w$'))
-" - [ ] vertical index
-
-function! tsv#get_var(name, default)
-    if exists('b:' . a:name)
-        execute "return b:" . a:name
-    elseif exists('g:' . a:name)
-        execute "return g:" . a:name
-    else
-        return a:default
-    endif
-endfunction
 
 func! tsv#SetTabs()
     let l:counts = []
