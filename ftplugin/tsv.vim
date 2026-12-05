@@ -19,5 +19,7 @@ call dsv#tsv#SetTabs()
 setlocal noexpandtab
 call dsv#tsv#RefreshHeader()
 
+command! -buffer -nargs=1 DsvHeaderLines call dsv#header#SetLines(str2nr(<q-args>))
+
 call dsv#cycle#Map()
 call dsv#edit#Map()

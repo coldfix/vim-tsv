@@ -191,3 +191,9 @@ func! dsv#header#Refresh(sep, Fill)
     endif
     let w:dsv_header_key = l:key
 endfunc
+
+" Set the number of header lines for the current buffer and redraw.
+func! dsv#header#SetLines(num)
+    let b:dsv_header_lines = a:num
+    call call('dsv#' . &filetype . '#RefreshHeader', [])
+endfunc

@@ -19,5 +19,7 @@ augroup END
 call dsv#csv#PadRefresh()
 call dsv#csv#RefreshHeader()
 
+command! -buffer -nargs=1 DsvHeaderLines call dsv#header#SetLines(str2nr(<q-args>))
+
 call dsv#cycle#Map()
 call dsv#edit#Map()
