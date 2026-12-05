@@ -104,22 +104,27 @@ func! s:TabCells(width, chars)
     return [l:first] + repeat([l:fill], a:width - 2) + [empty(l:last) ? l:fill : l:last]
 endfunc
 
+" Prop types known to exist; reset on every RefreshHeader.
+let s:proptypes = {}
+
 func! s:PropType(group)
     let l:name = 'tsv_hl_' . a:group
-    if empty(prop_type_get(l:name))
-        call prop_type_add(l:name, {'highlight': a:group})
+    if !has_key(s:proptypes, l:name)
+        if empty(prop_type_get(l:name))
+            call prop_type_add(l:name, {'highlight': a:group})
+        endif
+        let s:proptypes[l:name] = 1
     endif
     return l:name
 endfunc
 
 " Cells and syntax group for a tab of <width> columns.
-func! s:TabFill(ch, width, group, tabchars)
-    let l:tabgroup = hlexists('Whitespace') ? 'Whitespace' : 'SpecialKey'
-    return [s:TabCells(a:width, a:tabchars), empty(a:tabchars[0]) ? a:group : l:tabgroup]
+func! s:TabFill(ch, width, group, tabchars, tabgroup)
+    return [s:TabCells(a:width, a:tabchars), empty(a:tabchars[0]) ? a:group : a:tabgroup]
 endfunc
 
 " Cells and syntax group for a delimiter padded to <width> columns.
-func! s:CsvFill(ch, width, group, tabchars)
+func! s:CsvFill(ch, width, group, tabchars, tabgroup)
     return [[a:ch] + repeat([' '], a:width - 1), a:group]
 endfunc
 
@@ -128,13 +133,12 @@ endfunc
 " column) and 'group' is the syntax group to highlight the cell with. 'end'
 " marks the last cell of each source character. Stops after the first
 " character that reaches display column <maxcol>.
-func! s:ExpandLine(lnum, stops, maxcol)
+func! s:ExpandLine(lnum, stops, maxcol, tabchars, tabgroup)
     let l:cells = []
     let l:col = 0
     let l:idx = 0
     let l:stop = 0
     let l:byte = 0
-    let l:tabchars = s:TabChars()
     let l:csv = &filetype ==# 'csv'
     let l:sep = l:csv ? tsv#get_opt('delim') : '\t'
     let l:Fill = function(l:csv ? 's:CsvFill' : 's:TabFill')
@@ -146,7 +150,7 @@ func! s:ExpandLine(lnum, stops, maxcol)
                 let l:stop += a:stops[min([l:idx, len(a:stops) - 1])]
                 let l:idx += 1
             endwhile
-            let [l:texts, l:group] = l:Fill(l:ch, l:stop - l:col, l:group, l:tabchars)
+            let [l:texts, l:group] = l:Fill(l:ch, l:stop - l:col, l:group, a:tabchars, a:tabgroup)
         else
             let l:texts = [l:ch]
         endif
@@ -204,8 +208,8 @@ func! s:CellsToPopupLine(cells, width)
 endfunc
 
 " Text of header line <lnum> as shown in the popup, scrolled by <leftcol>.
-func! s:HeaderText(lnum, stops, leftcol, width)
-    let l:cells = s:ExpandLine(a:lnum, a:stops, a:leftcol + a:width)
+func! s:HeaderText(lnum, stops, leftcol, width, tabchars, tabgroup)
+    let l:cells = s:ExpandLine(a:lnum, a:stops, a:leftcol + a:width, a:tabchars, a:tabgroup)
     let l:cells = s:CropCells(l:cells, a:leftcol, a:width)
     return s:CellsToPopupLine(l:cells, a:width)
 endfunc
@@ -277,7 +281,11 @@ func! tsv#RefreshHeader()
     if get(w:, 'tsv_header_key', []) ==# l:key
         return
     endif
-    let l:text = map(range(1, l:num), {_, v -> s:HeaderText(v, l:stops, l:leftcol, l:opts.minwidth)})
+    let s:proptypes = {}
+    let l:tabchars = s:TabChars()
+    let l:tabgroup = hlexists('Whitespace') ? 'Whitespace' : 'SpecialKey'
+    let l:text = map(range(1, l:num), {_, v -> s:HeaderText(v, l:stops, l:leftcol,
+                \ l:opts.minwidth, l:tabchars, l:tabgroup)})
     if l:popup
         call popup_move(l:popup, l:opts)
         call popup_settext(l:popup, l:text)
