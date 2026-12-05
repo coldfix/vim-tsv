@@ -365,11 +365,46 @@ endfunc
 " Remove the padding added by the last refresh. Props move with their lines,
 " so the remembered range is only valid if the text did not change since.
 func! s:PadClear()
-    let [l:range, l:tick] = get(b:, 'tsv_pad_last', [[1, line('$')], -1])
-    if l:tick != b:changedtick
+    let [l:range, l:state] = get(b:, 'tsv_pad_last', [[1, line('$')], [-1]])
+    if l:state[0] != b:changedtick
         let l:range = [1, line('$')]
     endif
     call prop_remove({'type': 'tsv_pad', 'all': v:true}, l:range[0], min([l:range[1], line('$')]))
+endfunc
+
+" What the existing padding depends on besides the lines' text.
+func! s:PadState(stops)
+    return [b:changedtick, a:stops, tsv#get_opt('delim'), tsv#get_opt('tabstop_pad'), tsv#get_opt('tabstop_align')]
+endfunc
+
+" The previously padded range if it can be reused for <stops> and overlaps
+" <range>, else [].
+func! s:PadReusable(range, stops)
+    let [l:old, l:state] = get(b:, 'tsv_pad_last', [[], []])
+    if empty(l:old) || l:state !=# s:PadState(a:stops) || l:old[1] < a:range[0] || l:old[0] > a:range[1]
+        return []
+    endif
+    return l:old
+endfunc
+
+" Line numbers from <first> to <last>, or none if <last> < <first>.
+func! s:Span(first, last)
+    return a:last < a:first ? [] : range(a:first, a:last)
+endfunc
+
+" Move the padding from <old> to <range>, only touching the difference.
+func! s:PadShift(old, range, stops)
+    let l:type = {'type': 'tsv_pad', 'all': v:true}
+    if a:old[0] < a:range[0]
+        call prop_remove(l:type, a:old[0], a:range[0] - 1)
+    endif
+    if a:old[1] > a:range[1]
+        call prop_remove(l:type, a:range[1] + 1, a:old[1])
+    endif
+    let l:delim = tsv#get_opt('delim')
+    for l:lnum in s:Span(a:range[0], min([a:range[1], a:old[0] - 1])) + s:Span(max([a:range[0], a:old[1] + 1]), a:range[1])
+        call s:PadLine(l:lnum, a:stops, l:delim)
+    endfor
 endfunc
 
 " Re-align the visible lines.
@@ -379,15 +414,27 @@ func! tsv#PadRefresh()
         return
     endif
     call s:PadType()
-    call s:PadClear()
-    " line('w0') can still change after the props were removed (e.g. with
-    " 'scrolloff'), so only query it once, afterwards.
     let l:range = s:VisibleRange()
-    let b:tsv_stops = s:ComputeTabStops(s:VisibleLines(l:range))
-    let l:delim = tsv#get_opt('delim')
-    for l:lnum in range(l:range[0], l:range[1])
-        call s:PadLine(l:lnum, b:tsv_stops, l:delim)
-    endfor
-    let b:tsv_pad_last = [l:range, b:changedtick]
+    let l:stops = s:ComputeTabStops(s:VisibleLines(l:range))
+    let l:old = s:PadReusable(l:range, l:stops)
+    if !empty(l:old)
+        call s:PadShift(l:old, l:range, l:stops)
+    else
+        call s:PadClear()
+        " line('w0') can still change after the props were removed (e.g. with
+        " 'scrolloff'), so only query it once, afterwards.
+        let l:range = s:VisibleRange()
+        let l:stops = s:ComputeTabStops(s:VisibleLines(l:range))
+        call s:PadAll(l:range, l:stops)
+    endif
+    let b:tsv_stops = l:stops
+    let b:tsv_pad_last = [l:range, s:PadState(l:stops)]
     let b:tsv_stops_key = s:StopsKey(l:range)
+endfunc
+
+func! s:PadAll(range, stops)
+    let l:delim = tsv#get_opt('delim')
+    for l:lnum in range(a:range[0], a:range[1])
+        call s:PadLine(l:lnum, a:stops, l:delim)
+    endfor
 endfunc

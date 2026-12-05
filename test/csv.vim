@@ -64,4 +64,22 @@ func s:Test_scrolled_past_end()
     set scrolloff&
 endfunc
 
+func s:AllProps()
+    return map(range(1, line('$')), {_, l -> prop_list(l)})
+endfunc
+
+" Incremental padding must give the same props as a from-scratch pad.
+func s:Test_scroll_matches_full_pad()
+    call s:Setup(map(range(100), {_, i -> 'abcd;' . i}))
+    for l:key in ["\<C-e>", "\<C-e>\<C-e>\<C-e>", "\<C-y>", "20\<C-e>"]
+        execute "normal! " . l:key
+        call tsv#PadRefresh()
+        let l:inc = s:AllProps()
+        call prop_remove({'type': 'tsv_pad', 'all': v:true}, 1, line('$'))
+        unlet b:tsv_stops_key b:tsv_pad_last
+        call tsv#PadRefresh()
+        call assert_equal(s:AllProps(), l:inc)
+    endfor
+endfunc
+
 execute "source " . fnamemodify(expand("<sfile>:p"), ":h") . "/harness.vim"

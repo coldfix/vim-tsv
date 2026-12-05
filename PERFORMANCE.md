@@ -53,7 +53,6 @@ Profile (self time, ~400 events): `PadLine` 1.78 s (csv), `ComputeTabStops`
 
 ## Further ideas (not planned)
 
-- Incremental padding (only pad newly visible lines when stops are unchanged).
 - Compare results from `bench.sh 200000 20` to see how buffer-size dependent
   costs scale.
 
@@ -70,3 +69,13 @@ Scrolling by one line still re-split and re-measured all ~48 visible lines.
 delim/tabstop_pad/tabstop_align change or after 500 entries), so only newly
 visible lines are computed: 9.3 ms -> 2.2 ms per step. Generated files
 (20000 × 12) are unchanged within noise (tsv ctrl-e 0.4-0.9 ms, csv 3-4 ms).
+
+## Incremental padding
+
+`PadRefresh` keeps the props of already padded lines when the text
+(`changedtick`), stops and options are unchanged and the old and new visible
+ranges overlap; it only removes props outside the new range and pads lines
+entering it. Otherwise it clears and pads everything as before.
+csv scroll step on `mt940.csv` x8 (2104 lines, 200 steps): 11.8 ms -> 4.0 ms.
+Generated files (20000 x 12): within noise (3.9 vs 4.1 ms), as their stops
+change while scrolling.
