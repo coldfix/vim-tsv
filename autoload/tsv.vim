@@ -131,7 +131,8 @@ endfunc
 " Split line <lnum> into display cells {'text', 'group', 'end'}: tabs are
 " expanded according to <stops> (drawing a separator in the last cell of each
 " column) and 'group' is the syntax group to highlight the cell with. 'end'
-" marks the last cell of each source character. Stops after the first
+" marks the last cell of each source character. The syntax group is looked up once per field (at its first
+" character) and for each delimiter. Stops after the first
 " character that reaches display column <maxcol>.
 func! s:ExpandLine(lnum, stops, maxcol, tabchars, tabgroup)
     let l:cells = []
@@ -142,10 +143,16 @@ func! s:ExpandLine(lnum, stops, maxcol, tabchars, tabgroup)
     let l:csv = &filetype ==# 'csv'
     let l:sep = l:csv ? tsv#get_opt('delim') : '\t'
     let l:Fill = function(l:csv ? 's:CsvFill' : 's:TabFill')
+    let l:group = ''
+    let l:fresh = v:true
     for l:ch in split(getline(a:lnum), '\zs')
-        let l:group = synIDattr(synID(a:lnum, l:byte + 1, 1), 'name')
+        let l:isdelim = l:ch =~# l:sep
+        if l:fresh || l:isdelim
+            let l:group = synIDattr(synID(a:lnum, l:byte + 1, 1), 'name')
+        endif
+        let l:fresh = l:isdelim
         let l:byte += strlen(l:ch)
-        if l:ch =~# l:sep
+        if l:isdelim
             while l:stop <= l:col
                 let l:stop += a:stops[min([l:idx, len(a:stops) - 1])]
                 let l:idx += 1
