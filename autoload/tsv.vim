@@ -17,7 +17,7 @@ func! tsv#SetTabs()
         let l:items = split(l:line, g:tsv_delim, 1)
         for l:i in range(len(l:items))
             let l:len = strdisplaywidth(l:items[l:i]) + g:tsv_tabstop_pad
-            let l:len = float2nr(ceil(1.0 * l:len / g:tsv_tabstop_align)) * g:tsv_tabstop_align
+            let l:len = (l:len + (g:tsv_tabstop_align - 1)) / g:tsv_tabstop_align * g:tsv_tabstop_align
             if l:i >= len(l:counts)
                 call add(l:counts, l:len)
             elseif l:counts[l:i] < l:len
