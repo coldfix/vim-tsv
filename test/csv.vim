@@ -82,4 +82,15 @@ func s:Test_scroll_matches_full_pad()
     endfor
 endfunc
 
+func s:Test_tab_cycles_columns()
+    call s:Setup(['a;bb;c'])
+    normal! gg0
+    call feedkeys("\<Tab>", "x")
+    call assert_equal(3, col('.'))
+    call feedkeys("\<Tab>\<Tab>", "x")
+    call assert_equal(1, col('.'))
+    call feedkeys("\<S-Tab>", "x")
+    call assert_equal(6, col('.'))
+endfunc
+
 execute "source " . fnamemodify(expand("<sfile>:p"), ":h") . "/harness.vim"

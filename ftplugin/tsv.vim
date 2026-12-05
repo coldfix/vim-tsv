@@ -18,3 +18,5 @@ call dsv#tsv#SetTabs()
 
 setlocal noexpandtab
 call dsv#tsv#RefreshHeader()
+
+call dsv#cycle#Map()
