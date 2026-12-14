@@ -4,6 +4,9 @@ A Vim plugin for viewing and editing TSV and CSV files. It aligns visible
 columns without changing the file, keeps header rows visible while scrolling,
 and provides mappings for navigating and editing columns.
 
+> **Note:** This plugin was written largely with the help of AI coding
+> assistants.
+
 ## Installation
 
 Clone the repository into a Vim package directory:
